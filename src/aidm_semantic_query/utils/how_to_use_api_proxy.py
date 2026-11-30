@@ -1,4 +1,4 @@
-"""This file was taken originally from AIDM course moodle
+"""This file was taken from AIDM course moodle
 This file shouln't be modified and just the example from TA in the course.
 It is used to show how to use the API proxy for OpenAI API calls.
 """

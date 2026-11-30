@@ -10,22 +10,20 @@ The repository is currently a **skeleton**: the package, the API plumbing, and
 the module layout exist, but the operators, planner, and SQL front end are still
 stubs. See [Current status](#current-status).
 
-
 ## Current status
 
-| Area | State |
-| --- | --- |
-| Package + console script | Works, but `main()` only prints a greeting |
-| API proxy reference script | Works; cached requests, 20-worker pool |
-| `llm/client.py` | Partial `LLMClient`; `send_request()` is a placeholder |
-| `sem_ops/*` | Stubs that print "not implemented yet" |
-| `plan/*`, `sql/*`, `data/loader.py` | Empty placeholders |
-| `functions/*` | Comments only |
-| Tests | Collect 0 tests |
+| Area                                | State                                                  |
+| ----------------------------------- | ------------------------------------------------------ |
+| Package + console script            | Works, but `main()` only prints a greeting             |
+| API proxy reference script          | Works; cached requests, 20-worker pool                 |
+| `llm/client.py`                     | Partial `LLMClient`; `send_request()` is a placeholder |
+| `sem_ops/*`                         | Stubs that print "not implemented yet"                 |
+| `plan/*`, `sql/*`, `data/loader.py` | Empty placeholders                                     |
+| `functions/*`                       | Comments only                                          |
+| Tests                               | Collect 0 tests                                        |
 
 `pandas` and `duckdb` are **not** dependencies yet; add them to
 `pyproject.toml` when the relational layer is implemented.
-
 
 ## Requirements and setup
 
@@ -75,13 +73,13 @@ The proxy is OpenAI-compatible. Base URL:
 `/budget`, `/chat_completions`, `/embeddings`. The proxy allows at most **20
 concurrent workers**.
 
-| Model | Input USD / 1M | Cached input USD / 1M | Output USD / 1M |
-| --- | ---: | ---: | ---: |
-| `gpt-6-luna` | 0.10 | 0.01 | 0.50 |
-| `gpt-6.1-terra` | 1.00 | 0.05 | 5.00 |
-| `gpt-6.1-sol` | 2.00 | 0.10 | 10.00 |
-| `text-embedding-3-small` | 0.02 | — | — |
-| `text-embedding-3-large` | 0.13 | — | — |
+| Model                    | Input USD / 1M | Cached input USD / 1M | Output USD / 1M |
+| ------------------------ | -------------: | --------------------: | --------------: |
+| `gpt-6-luna`             |           0.10 |                  0.01 |            0.50 |
+| `gpt-6.1-terra`          |           1.00 |                  0.05 |            5.00 |
+| `gpt-6.1-sol`            |           2.00 |                  0.10 |           10.00 |
+| `text-embedding-3-small` |           0.02 |                     — |               — |
+| `text-embedding-3-large` |           0.13 |                     — |               — |
 
 These are the prices in the course reference script. Cache writes are billed at
 1.25x the input price. Prompts above 272,000 tokens are billed at 2x input and
@@ -243,17 +241,7 @@ The `papers/` directory (local only) groups relevant work into benchmarks,
 operator-level optimizations, plan-level optimizations, and semantic query
 processing engines (LOTUS, Palimpzest, ThalamusDB, and others).
 
-## Known gaps to fix
+## Ideas
 
-- `LLMClient` defaults to `gpt-6.1-luna`, which is **not** a valid proxy model;
-  use `gpt-6-luna`.
-- `python -m aidm_semantic_query` fails because `__main__.py` is missing, while
-  `main.py` claims to support it.
-- `examples/README.md` still points at the old
-  `src/aidm_semantic_query/how_to_use_api_proxy.py` path.
-- The two cache locations (`config.CACHE_DIR` vs. the reference script's
-  `utils/openai_cache/`) are not unified.
-- `pandas`/`duckdb` are not declared as dependencies yet.
-
-See `part-2-instructions.pdf` for the full task description and
-`SemBench Queries.pdf` for sample queries.
+- Improve accuracy using `Few-shot learning` technique, declare some queries example so model can learn from that
+- Can RAG help us to improve precision ?

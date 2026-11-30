@@ -25,3 +25,7 @@ def get_aidm_user() -> str:
             "from Moodle (e.g. add it to .env and run with --env-file .env)."
         )
     return user
+
+
+def parse_config():
+    """parse config from YAML file"""
