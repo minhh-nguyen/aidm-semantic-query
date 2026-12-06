@@ -1,104 +1,82 @@
-"""the ONLY path to the proxy: cache, retry, thread pool <=20"""
+"""The only path to the API proxy: send conversations, return text, track cost.
 
-import time
+Basic version: requests run one after another. Caching is done by the course
+helper ``execute_chat_completions_request``, which always caches.
+"""
+
 from dataclasses import dataclass
 from typing import Any
 
-from aidm_semantic_query.types import LMOutput
+from aidm_semantic_query.llm.pricing import cost_for_chat_completion
+from aidm_semantic_query.types import Config
 from aidm_semantic_query.utils.how_to_use_api_proxy import (
     execute_chat_completions_request,
 )
 
-DEFAULT_MAX_TOKENS = 512
-DEFAULT_REASONING_MAX_TOKENS = 8192
+#: One chat message, for example {"role": "user", "content": "Say hi"}.
+Message = dict[str, Any]
+
+
+@dataclass
+class LLMStats:
+    """Usage summed over all calls since the last ``reset_stats()``."""
+
+    calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cost_usd: float = 0.0
 
 
 class LLMClient:
-    def __init__(
-        self,
-        model: str = "gpt-6-luna",
-        temperature: float = 0.0,
-        max_ctx_len: int = 6400,
-        max_tokens: int | None = None,
-        cache_enable: bool = False,
-        **kwargs: Any,
-    ):
-        self.model = model
-        self.temperature = temperature
-        self.max_ctx_len = max_ctx_len
-        if max_tokens is None:
-            max_tokens = DEFAULT_MAX_TOKENS
+    """Sends chat requests for one model configuration and records their cost."""
 
-        self.cache_enable = cache_enable
-        self.max_tokens = max_tokens
+    def __init__(self, config: Config) -> None:
+        if not config.cache:
+            # The course helper has no switch to skip its cache; fail loudly
+            # instead of silently caching anyway.
+            raise NotImplementedError("cache: false is not supported yet")
 
-    def __call__(
-        self,
-        messages: list[list[Any]],
-    ) -> LMOutput:
-        # Build a prompt from the messages
-        # outputs = LMOutput(outputs=[prompt])
+        # The proxy expects the model name as a string, not the Model enum.
+        self.model: str = config.model.value
+        self.temperature: float = config.temperature
+        self.max_tokens: int = config.max_tokens
+        self.stats: LLMStats = LLMStats()
 
-        # call the  execute_chat_completions_request() from `how_to_use_api_proxy.py`
-        # for message in messages:
-        #     contents.append({"content": prompt})
-
+    def complete(self, messages: list[Message]) -> str:
+        """Send one conversation and return the model's answer text."""
         request: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
         }
+        response: dict[str, Any] = execute_chat_completions_request(request)
 
-        # record the cost, latency
-        start = time.perf_counter()
-        raw_response: dict = execute_chat_completions_request(request)
-        elapsed_seconds = time.perf_counter() - start
-        print(f"latency: {elapsed_seconds} seconds\n")
+        usage: dict[str, Any] = response["usage"]
+        self.stats.calls += 1
+        self.stats.prompt_tokens += usage["prompt_tokens"]
+        self.stats.completion_tokens += usage["completion_tokens"]
+        # A cached response still carries its usage, so a rerun reports the
+        # same cost as the first run (reproducible benchmark numbers).
+        self.stats.cost_usd += cost_for_chat_completion(response)
 
-        # the parse the response["choices"][0]["message"]["content"]
-        response = raw_response["choices"][0]["message"]["content"]
+        # content can be None, e.g. when the token budget runs out first.
+        content: str | None = response["choices"][0]["message"]["content"]
 
-        prompt_tokens = raw_response["usage"]["prompt_tokens"]
-        total_token = raw_response["usage"]["total_tokens"]
-        print(f"prompt_tokens: {prompt_tokens} tokens\n")
-        print(f"total_token: {total_token} tokens\n")
+        if content is None:
+            return ""
 
-        # use the config.get_aidm_user()
+        return content
 
-        return LMOutput(response)
+    def complete_many(self, conversations: list[list[Message]]) -> list[str]:
+        """Answer each conversation in order; the result has the same length."""
+        # Sequential on purpose: later, only this loop changes to run up to
+        # 20 requests in parallel (the proxy's limit).
+        return [self.complete(messages) for messages in conversations]
 
-    def filter(self, predicate: str, rows: list[Any]) -> list[bool]:
-        """Evaluate each row against a semantic predicate.
+    def reset_stats(self) -> None:
+        """Start counting from zero, e.g. before each benchmark query."""
+        self.stats = LLMStats()
 
-        Uses the LLM to determine whether each row satisfies the predicate.
-        Returns a list of booleans (one per row) indicating pass/fail.
-        """
-        if not rows:
-            return []
-        prompt = f"Predicate: {predicate}\nRows:\n"
-        for i, row in enumerate(rows):
-            prompt += f"{i}: {row}\n"
-        prompt += "For each row, output True or False indicating whether the predicate is true for that row."
-
-        outputs = LMOutput(outputs=[prompt])
-        verdicts = self._parse_booleans(outputs.outputs)
-        return verdicts
-
-    def _parse_booleans(self, outputs: list[str]) -> list[bool]:
-        """Parse boolean values from LLM output strings."""
-        results = []
-        for output in outputs:
-            if "True" in output:
-                results.append(True)
-            elif "False" in output:
-                results.append(False)
-            else:
-                results.append(False)
-        return results
-
-    def send_request(self):
-        print("LLClient starts sending a promp !")
-
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"LLMClient(model={self.model})"

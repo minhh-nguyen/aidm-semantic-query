@@ -1,48 +1,79 @@
-"""Semantic filter: apply a natural language predicate to each record.
+"""Semantic filter: keep the rows of a DataFrame for which a claim holds.
 
-Given a predicate and a set of records, determine whether the predicate is
-true for each record. Returns a list of booleans (one per row) indicating pass/fail.
+Follows LOTUS: the instruction names columns in braces, for example
+"Is this review clearly positive? Review: {reviewText}". Each row is sent as
+context, the instruction as the claim, and the model answers True or False.
+Basic version: one request per row, sent one after another.
 """
 
+import re
+from collections.abc import Hashable
 from typing import Any
 
-from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.types import LMOutput
+import pandas as pd
+
+from aidm_semantic_query.llm.client import LLMClient, Message
+
+#: Column references in an instruction, e.g. "{reviewText}".
+COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+)\}")
+
+#: Same for every row, so it does not depend on the data.
+SYSTEM_PROMPT: str = (
+    "You will be given some context and a claim. "
+    "Decide whether the claim is true for the given context. "
+    "Answer with exactly one word: True or False."
+)
 
 
-def sem_filter(
-    records: list[Any],
-    model: LLMClient,
-    predicate: str,
-    column: str | None = None,
-) -> list[bool]:
-    """Filter over records using a semantic predicate.
+def sem_filter(df: pd.DataFrame, instruction: str, client: LLMClient) -> pd.DataFrame:
+    """Return the rows of ``df`` for which ``instruction`` holds."""
+    columns: list[str] = _parse_columns(instruction, df)
+    # The claim names the columns instead of holding their values,
+    # so it is identical for every row; the values go into the context.
+    claim: str = instruction.format(**{column: column for column in columns})
 
-    For each record, the LLM is asked whether the predicate holds for that
-    record. The result is a list of booleans (one per input row).
-    """
-    if not records:
-        return []
+    conversations: list[list[Message]] = [
+        _build_messages(row, columns, claim) for row in df.to_dict("records")
+    ]
+    answers: list[str] = client.complete_many(conversations)
+    if len(answers) != len(df):
+        raise RuntimeError(f"expected {len(df)} answers, got {len(answers)}")
 
-    # Build a prompt that asks the LLM to evaluate each record against the predicate.
-    prompt = f"Predicate: {predicate}\nRows:\n"
-    for i, row in enumerate(records):
-        prompt += f"{i}: {row}\n"
-    prompt += "For each row, output True or False indicating whether the predicate is true for that row."
-
-    outputs = model([{"role": "system", "content": prompt}])
-    verdicts = _parse_booleans(outputs.outputs)
-    return verdicts
+    mask: list[bool] = [_parse_bool(answer) for answer in answers]
+    return df.loc[mask]
 
 
-def _parse_booleans(outputs: list[str]) -> list[bool]:
-    """Parse boolean values from LLM output strings."""
-    results = []
-    for output in outputs:
-        if "True" in output:
-            results.append(True)
-        elif "False" in output:
-            results.append(False)
-        else:
-            results.append(False)
-    return results
+def _parse_columns(instruction: str, df: pd.DataFrame) -> list[str]:
+    """Return the columns named in ``instruction``, in order, without repeats."""
+    # dict.fromkeys drops repeats but keeps the first-seen order.
+    columns: list[str] = list(dict.fromkeys(COLUMN_PATTERN.findall(instruction)))
+    if not columns:
+        raise ValueError(
+            f"instruction names no column; write one in braces, e.g. {{reviewText}}: {instruction!r}"
+        )
+    missing: list[str] = [column for column in columns if column not in df.columns]
+    if missing:
+        raise ValueError(
+            f"columns {missing} not in DataFrame columns {list(df.columns)}"
+        )
+    return columns
+
+
+def _build_messages(
+    row: dict[Hashable, Any], columns: list[str], claim: str
+) -> list[Message]:
+    """Build the chat messages for one row: shared instructions, then context and claim."""
+    # Only the named columns are sent; other columns (e.g. scoreSentiment, the
+    # benchmark label) would leak the answer to the model.
+    context: str = "".join(f"[{column}]: «{row[column]}»\n" for column in columns)
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": f"Context:\n{context}\nClaim: {claim}"},
+    ]
+
+
+def _parse_bool(answer: str) -> bool:
+    """Map the model's answer to a bool; anything not starting with 'true' is False."""
+    # Accepts "True", "true.", " TRUE\n"; rejects "False", "not true", and
+    # unparseable answers, which count as False (the row is dropped).
+    return answer.strip().lower().startswith("true")

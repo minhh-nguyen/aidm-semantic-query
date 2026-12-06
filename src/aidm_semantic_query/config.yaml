@@ -1,4 +1,7 @@
-# Config for Semantic Operators
-# - model
-# - reasoning
-# - operators description
+# Config for Semantic Operators.
+# Only `model` is required; missing keys use the defaults in types.Config.
+# Allowed models: gpt-6-luna (cheapest), gpt-6.1-terra, gpt-6.1-sol.
+model: gpt-6-luna
+temperature: 0.0
+max_tokens: 512
+cache: true

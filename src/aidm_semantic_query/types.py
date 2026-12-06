@@ -22,6 +22,12 @@ class Model(Enum):
     SOL = "gpt-6.1-sol"
 
 
-@dataclass
+@dataclass(frozen=True)
 class Config:
+    """Validated settings read from config.yaml; defaults apply to missing keys."""
+
     model: Model
+    temperature: float = 0.0
+    max_tokens: int = 512
+    max_ctx_len: int = 8192
+    cache: bool = True
