@@ -47,6 +47,7 @@ cp .env.example .env       # fresh clone only; then set AIDM_USER
 ```bash
 uv run aidm-semantic-query                   # console script -> main()
 uv run python -m aidm_semantic_query.main    # module shim
+uv run --env-file .env python scripts/run_movie_q1.py # run a single benchmark query
 ```
 
 `python -m aidm_semantic_query` does **not** work yet: the package has no
