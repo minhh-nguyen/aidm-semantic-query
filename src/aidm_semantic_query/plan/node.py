@@ -8,9 +8,11 @@ Row = dict[str, Any]
 
 # Q1: TableScan -> SemFilter -> Project -> Limit
 
+
 class Node(Protocol):
     schema: tuple[str, ...]
-    def __iter__(self) -> Iterator[Row]:...
+
+    def __iter__(self) -> Iterator[Row]: ...
 
 
 class TableScan(Node):
@@ -51,7 +53,7 @@ class SemFilter(Node):
 
 
 class Project(Node):
-    columns: tuple[str,...]
+    columns: tuple[str, ...]
     child: Node
 
     def __iter__(self) -> Iterator[Row]:
