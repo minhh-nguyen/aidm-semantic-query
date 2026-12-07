@@ -14,7 +14,7 @@ import pandas as pd
 
 from aidm_semantic_query.config import PROJECT_ROOT, load_config
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.plan.node import Limit, Project, SemFilter, TableScan
 
 REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
 #: Small sample while developing: one LLM request per row costs real budget.
@@ -27,10 +27,16 @@ INSTRUCTION: str = (
 
 def run_q1(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Semantic part in Python, relational part (projection + LIMIT) in DuckDB."""
-    positive: pd.DataFrame = sem_filter(reviews, INSTRUCTION, client)
     connection: duckdb.DuckDBPyConnection = duckdb.connect()
-    connection.register("positive", positive)
-    return connection.sql(f"SELECT reviewId FROM positive LIMIT {LIMIT}").df()
+    connection.register("reviews", reviews)
+    scan = TableScan(
+        connection=connection, table="reviews", columns=("reviewId", "reviewText")
+    )
+    filtered = SemFilter(instruction=INSTRUCTION, child=scan, client=client)
+    projected = Project(columns=("reviewId",), child=filtered)
+    limited = Limit(num_rows=5, child=projected)
+
+    return pd.DataFrame(data=limited, columns=["reviewId"])
 
 
 def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[float, float]:

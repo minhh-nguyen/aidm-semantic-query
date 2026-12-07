@@ -1,67 +1,83 @@
+"""Plan nodes: each one pulls rows from its child and yields rows to its parent.
+
+Movie Q1 as a plan: TableScan -> SemFilter -> Project -> Limit.
+Rows are pulled on demand, so Limit stops SemFilter from sending more requests.
+
+Volcano model: Scan -> Filter -> Project -> Limit
+"""
+
 import itertools
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any, Protocol
 
+import duckdb
+import pandas as pd
+
 from aidm_semantic_query.llm.client import LLMClient
+from aidm_semantic_query.sem_ops.sem_filter import sem_filter
 
 Row = dict[str, Any]
 
-# Q1: TableScan -> SemFilter -> Project -> Limit
-
 
 class Node(Protocol):
-    schema: tuple[str, ...]
+    """Anything that yields rows; this is what makes nodes composable."""
 
     def __iter__(self) -> Iterator[Row]: ...
 
 
-class TableScan(Node):
+@dataclass
+class TableScan:
+    """Read the given columns of a DuckDB table."""
+
+    connection: duckdb.DuckDBPyConnection
     table: str
     columns: tuple[str, ...]
 
     def __iter__(self) -> Iterator[Row]:
-        # duckdb.execute("SELECT reviewId, reviewText FROM Reviews")
-        # yield from load_rows(self.table, self.columns)
-        ...
+        column_list: str = ", ".join(f'"{column}"' for column in self.columns)
+        query: str = f'SELECT {column_list} FROM "{self.table}"'
+        # fetchall() finishes the query, so other nodes can use the connection.
+        for values in self.connection.execute(query).fetchall():
+            yield dict(zip(self.columns, values, strict=True))
 
 
-class SemFilter(Node):
-    predicate: str
-    column: str
+@dataclass
+class SemFilter:
+    """Keep the rows for which the instruction holds, e.g. "Positive? {reviewText}"."""
+
+    instruction: str
     child: Node
     client: LLMClient
     batch_size: int = 20
 
     def __iter__(self) -> Iterator[Row]:
-        batch: list[Row] = []
-        for row in self.child:
-            batch.append(row)
-            if len(batch) >= self.batch_size:
-                yield from self._apply(batch)
-                batch.clear()
-
-        if batch:
-            yield from self._apply(batch)
-
-    def _apply(self, batch: list[Row]) -> Iterator[Row]:
-        verdict: list[Row] = self.client.filter(
-            self.predicate, [row[self.column] for row in batch]
-        )
-
-        for row, keep in zip(batch, verdict):
-            yield row
+        for batch in itertools.batched(self.child, self.batch_size):
+            kept: pd.DataFrame = sem_filter(
+                pd.DataFrame(list(batch)), self.instruction, self.client
+            )
+            # The index of a kept row is its position in the batch. Yielding the
+            # original row avoids pandas type changes such as int -> float.
+            for position in kept.index:
+                yield batch[position]
 
 
-class Project(Node):
+@dataclass
+class Project:
+    """Keep only the given columns."""
+
     columns: tuple[str, ...]
     child: Node
 
     def __iter__(self) -> Iterator[Row]:
         for row in self.child:
-            yield {column_name: row[column_name] for column_name in self.columns}
+            yield {column: row[column] for column in self.columns}
 
 
-class Limit(Node):
+@dataclass
+class Limit:
+    """Yield at most ``num_rows`` rows."""
+
     num_rows: int
     child: Node
 
