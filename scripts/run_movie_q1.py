@@ -41,7 +41,7 @@ def run_q1(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
 
 def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[float, float]:
     """Precision and recall as SemBench's movie evaluator computes them for Q1."""
-    # SemBench gold SQL: SELECT reviewId FROM Reviews WHERE scoreSentiment = 'POSITIVE'.
+    # SemBench SQL: SELECT reviewId FROM Reviews WHERE scoreSentiment = 'POSITIVE'.
     # The label is used only here, never sent to the model.
     gold_ids: set[int] = set(
         reviews.loc[reviews["scoreSentiment"] == "POSITIVE", "reviewId"]
