@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import pathlib
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
@@ -87,11 +88,11 @@ def cost_for_embedding(response: dict) -> float:
 def log_monthly_budget() -> None:
     """Log the remaining monthly budget percentage."""
 
-    if "AIDM_USER" not in os.environ.keys():
+    if "AIDM_USER" not in os.environ:
         logger.error(
             "Set AIDM_USER environment variable with your secret user name from Moodle!"
         )
-        exit()
+        sys.exit()
 
     http_response = requests.post(
         url=URL + "/budget",
@@ -110,11 +111,11 @@ def log_monthly_budget() -> None:
 
 def execute_and_cache_request(request: dict, url: str) -> dict:
     """Execute and cache one API request."""
-    if "AIDM_USER" not in os.environ.keys():
+    if "AIDM_USER" not in os.environ:
         logger.error(
             "Set AIDM_USER environment variable with your secret user name from Moodle!"
         )
-        exit()
+        sys.exit()
 
     request["user"] = os.environ["AIDM_USER"]
 
