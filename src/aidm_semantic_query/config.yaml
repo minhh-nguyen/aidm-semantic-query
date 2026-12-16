@@ -2,6 +2,8 @@
 # Only `model` is required; missing keys use the defaults in types.Config.
 # Allowed models: gpt-6-luna (cheapest), gpt-6.1-terra, gpt-6.1-sol.
 model: gpt-6-luna
-temperature: 0.0
+
+#ttps://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/#(resource)%20chat.completions%20%3E%20(method)%20create%20%3E%20(params)%200.non_streaming%20%3E%20(param)%20temperature%20%3E%20(schema)
+temperature: 1 #0.0, 0.2 failed (?) even the docs said between 0 and 2 ?h
 max_tokens: 512
 cache: true

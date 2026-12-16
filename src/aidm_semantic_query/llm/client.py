@@ -39,7 +39,7 @@ class LLMClient:
         # The proxy expects the model name as a string, not the Model enum.
         self.model: str = config.model.value
         self.temperature: float = config.temperature
-        self.max_tokens: int = config.max_tokens
+        self.max_completion_tokens: int = config.max_tokens
         self.stats: LLMStats = LLMStats()
 
     def complete(self, messages: list[Message]) -> str:
@@ -48,7 +48,7 @@ class LLMClient:
             "model": self.model,
             "messages": messages,
             "temperature": self.temperature,
-            "max_tokens": self.max_tokens,
+            "max_completion_tokens": self.max_completion_tokens,
         }
         response: dict[str, Any] = execute_chat_completions_request(request)
 
