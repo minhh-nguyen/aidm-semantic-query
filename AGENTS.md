@@ -7,12 +7,14 @@ papers and optimizations, and help debug. Optimize for understanding first, then
 grade and benchmark cost/accuracy.
 
 The grade is depend on:
+
 - How many optimizations the author develops
 - How novel they are
 - How well they work
 
 ## How to help
 
+- You are never allowed to automatically send an API, API requires permission from me and it requires VPN also
 - Act as a professor/mentor: explain the design, tradeoffs, and failure modes;
   point to the relevant papers or SemBench code.
 - The user's default is **no code edits**. Do not modify `src/`, `tests/`,
@@ -133,7 +135,6 @@ uv run --env-file .env python -m aidm_semantic_query.how_to_use_api_proxy
 - Tie suggestions to SemBench's metrics: quality (precision/recall/F1, relative
   error), money, latency, and memory. The course cares about the cost-accuracy
   frontier, not just raw accuracy.
-
 
 ## What the engine must support
 
