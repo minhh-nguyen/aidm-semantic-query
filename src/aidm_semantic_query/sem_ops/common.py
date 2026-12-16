@@ -1,4 +1,3 @@
-import logging
 import re
 from collections.abc import Hashable
 from typing import Any

@@ -21,3 +21,4 @@ openai_cache/
 
 .DS_Store
 papers/
+.zed/

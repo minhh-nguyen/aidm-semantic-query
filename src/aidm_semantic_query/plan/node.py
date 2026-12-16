@@ -15,7 +15,6 @@ import duckdb
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.type import JoinType
 from aidm_semantic_query.sem_ops.sem_filter import sem_filter
 from aidm_semantic_query.sem_ops.sem_map import sem_map
 
@@ -35,10 +34,12 @@ class TableScan:
     connection: duckdb.DuckDBPyConnection
     table: str
     columns: tuple[str, ...]
+    where: str = ""
 
     def __iter__(self) -> Iterator[Row]:
         column_list: str = ", ".join(f'"{column}"' for column in self.columns)
-        query: str = f'SELECT {column_list} FROM "{self.table}"'
+        where_clause: str = f"WHERE {self.where}" if self.where != "" else ""
+        query: str = f'SELECT {column_list} FROM "{self.table}" {where_clause}'
         # fetchall() finishes the query, so other nodes can use the connection.
         for values in self.connection.execute(query).fetchall():
             yield dict(zip(self.columns, values, strict=True))
@@ -51,7 +52,6 @@ class SemFilter:
     instruction: str
     child: Node
     client: LLMClient
-    # batch_size: int = 20
 
     def __iter__(self) -> Iterator[Row]:
         for row in self.child:
@@ -82,7 +82,6 @@ class SemMap:
 class Join:
     """TODO: implement semantic join, current: basic"""
 
-    ...
     # instruction: str
     # left_child: Node
     # right_child: Node
@@ -127,3 +126,15 @@ class Limit:
 
     def __iter__(self) -> Iterator[Row]:
         yield from itertools.islice(self.child, self.num_rows)
+
+
+@dataclass
+class Count:
+    """Count the rows of the child and yield one row, like SQL ``COUNT(*)``."""
+
+    child: Node
+    output_column: str = "count"
+
+    def __iter__(self) -> Iterator[Row]:
+        total: int = sum(1 for _ in self.child)
+        yield {self.output_column: total}
