@@ -15,7 +15,9 @@ import duckdb
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
+from aidm_semantic_query.plan.type import JoinType
 from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_map import sem_map
 
 Row = dict[str, Any]
 
@@ -58,6 +60,50 @@ class SemFilter:
             )
             if not kept.empty:
                 yield row
+
+
+@dataclass
+class SemMap:
+    instruction: str
+    child: Node
+    client: LLMClient
+    output_columns: dict[str, str]
+
+    def __iter__(self) -> Iterator[Row]:
+        for row in self.child:
+            kept: pd.DataFrame = sem_map(
+                pd.DataFrame([row]), self.instruction, self.client, self.output_columns
+            )
+            if not kept.empty:
+                yield row
+
+
+@dataclass
+class Join:
+    """TODO: implement semantic join, current: basic"""
+
+    ...
+    # instruction: str
+    # left_child: Node
+    # right_child: Node
+    # key: str
+    # join_type: JoinType
+    # columns: tuple[str, ...]
+
+    # def __iter__(self) -> Iterator[Row]:
+    #     for left_row in self.left_child:
+    #         for right_row in self.right_child:
+    #             if left_row.key == right_row.key:
+    #                 if self.join_type == JoinType.LEFT_JOIN.value:
+    #                     row = left_row
+    #                 elif self.join_type == JoinType.RIGHT_JOIN.value:
+    #                     row = right_row
+
+    #                 kept: pd.DataFrame = sem_filter(
+    #                     pd.DataFrame([row]), self.instruction, self.client
+    #                 )
+    #                 if not kept.empty:
+    #                     yield row
 
 
 @dataclass

@@ -83,18 +83,12 @@ class LLMClient:
 
         return content
 
-    def complete_many(self, conversations: list[list[Message]]) -> list[str]:
-        """Answer each conversation in order; the result has the same length."""
-        # Sequential on purpose: later, only this loop changes to run up to
-        # 20 requests in parallel (the proxy's limit).
-        return [self.complete(messages) for messages in conversations]
-
     def reset_stats(self) -> None:
         """Start counting from zero, e.g. before each benchmark query."""
         self.stats = LLMStats()
 
-    def __repr__(self) -> str:
-        return f"LLMClient(model={self.model})"
+    # def __repr__(self) -> str:
+    #     return f"LLMClient(model={self.model})"
 
     def _reasoning_effort(self, messages: list[Message]) -> str:
         "Compute effort based on messages length and characters"
