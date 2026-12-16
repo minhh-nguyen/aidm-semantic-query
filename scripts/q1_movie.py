@@ -12,7 +12,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.config import PROJECT_ROOT, load_config
+from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_logging
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Limit, Project, SemFilter, TableScan
 
@@ -54,7 +54,9 @@ def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[float, float]
 
 
 def main() -> None:
-    client: LLMClient = LLMClient(load_config())
+    config: Config = load_config()
+    setup_logging(config)
+    client: LLMClient = LLMClient(config)
     reviews: pd.DataFrame = pd.read_csv(REVIEWS_CSV).head(SAMPLE_ROWS)
 
     start: float = time.perf_counter()

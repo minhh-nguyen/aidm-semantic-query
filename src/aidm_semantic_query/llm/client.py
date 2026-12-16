@@ -4,15 +4,18 @@ Basic version: requests run one after another. Caching is done by the course
 helper ``execute_chat_completions_request``, which always caches.
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
 from aidm_semantic_query.llm.pricing import cost_for_chat_completion
+from aidm_semantic_query.llm.type import EFFORT
 from aidm_semantic_query.types import Config
 from aidm_semantic_query.utils.how_to_use_api_proxy import (
     execute_chat_completions_request,
 )
 
+logger: logging.Logger = logging.getLogger(__name__)
 #: One chat message, for example {"role": "user", "content": "Say hi"}.
 Message = dict[str, Any]
 
@@ -41,15 +44,19 @@ class LLMClient:
         self.temperature: float = config.temperature
         self.max_completion_tokens: int = config.max_tokens
         self.stats: LLMStats = LLMStats()
+        self.debug: bool = config.debug
 
     def complete(self, messages: list[Message]) -> str:
         """Send one conversation and return the model's answer text."""
+        reasoning_effort: str = self._reasoning_effort(messages)
         request: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
+            "reasoning_effort": reasoning_effort,
             "temperature": self.temperature,
             "max_completion_tokens": self.max_completion_tokens,
         }
+        logger.debug("LLMClient.complete: request=%s", request)
         response: dict[str, Any] = execute_chat_completions_request(request)
 
         usage: dict[str, Any] = response["usage"]
@@ -59,6 +66,14 @@ class LLMClient:
         # A cached response still carries its usage, so a rerun reports the
         # same cost as the first run (reproducible benchmark numbers).
         self.stats.cost_usd += cost_for_chat_completion(response)
+        if self.debug:
+            logger.debug(
+                "LLMClient.complete: calls=%d prompt_tokens=%d completion_tokens=%d cost_usd=%.6f",
+                self.stats.calls,
+                self.stats.prompt_tokens,
+                self.stats.completion_tokens,
+                self.stats.cost_usd,
+            )
 
         # content can be None, e.g. when the token budget runs out first.
         content: str | None = response["choices"][0]["message"]["content"]
@@ -80,3 +95,13 @@ class LLMClient:
 
     def __repr__(self) -> str:
         return f"LLMClient(model={self.model})"
+
+    def _reasoning_effort(self, messages: list[Message]) -> str:
+        "Compute effort based on messages length and characters"
+        total_characters = sum(len(message) for message in messages)
+        if total_characters < 100:
+            return EFFORT.NONE.value
+        elif total_characters < 1000:
+            return EFFORT.LOW.value
+        else:
+            return EFFORT.MEDIUM.value

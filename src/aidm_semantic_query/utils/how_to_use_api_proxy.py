@@ -150,7 +150,9 @@ def execute_and_cache_request(request: dict, url: str) -> dict:
 
 def execute_chat_completions_request(request: dict) -> dict:
     """Execute one chat completions request."""
-    return execute_and_cache_request(request, URL + "/chat_completions")
+    url = URL + "/chat_completions"
+    # logger.debug("POST %s", url)
+    return execute_and_cache_request(request, url)
 
 
 def execute_embeddings_request(request: dict) -> dict:

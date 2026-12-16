@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import fields
@@ -11,6 +12,16 @@ from typing import cast
 import yaml
 
 from aidm_semantic_query.types import Config, Model
+
+
+def setup_logging(config: Config) -> None:
+    """Set the log level for the whole program from the YAML config."""
+    level: int = logging.DEBUG if config.debug else logging.INFO
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+    )
+
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = PACKAGE_DIR.parents[1]
@@ -75,6 +86,7 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> Config:
         ),
         max_tokens=_read_optional(path, raw, "max_tokens", int, defaults.max_tokens),
         cache=_read_optional(path, raw, "cache", bool, defaults.cache),
+        debug=_read_optional(path, raw, "debug", bool, defaults.debug),
     )
 
 

@@ -6,6 +6,7 @@ context, the instruction as the claim, and the model answers True or False.
 Basic version: one request per row, sent one after another.
 """
 
+import logging
 import re
 from collections.abc import Hashable
 from typing import Any
@@ -28,18 +29,13 @@ SYSTEM_PROMPT: str = (
 def sem_filter(df: pd.DataFrame, instruction: str, client: LLMClient) -> pd.DataFrame:
     """Return the rows of ``df`` for which ``instruction`` holds."""
     columns: list[str] = _parse_columns(instruction, df)
-    # The claim names the columns instead of holding their values,
-    # so it is identical for every row; the values go into the context.
     claim: str = instruction.format(**{column: column for column in columns})
+    mask: list[bool] = []
+    for row in df.to_dict(orient="records"):
+        messages: list[Message] = _build_messages(row, columns, claim)
+        answer: str = client.complete(messages)
+        mask.append(_parse_bool(answer))
 
-    conversations: list[list[Message]] = [
-        _build_messages(row, columns, claim) for row in df.to_dict("records")
-    ]
-    answers: list[str] = client.complete_many(conversations)
-    if len(answers) != len(df):
-        raise RuntimeError(f"expected {len(df)} answers, got {len(answers)}")
-
-    mask: list[bool] = [_parse_bool(answer) for answer in answers]
     return df.loc[mask]
 
 

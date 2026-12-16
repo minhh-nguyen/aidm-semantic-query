@@ -31,3 +31,4 @@ class Config:
     max_tokens: int = 512
     max_ctx_len: int = 8192
     cache: bool = True
+    debug: bool = False

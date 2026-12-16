@@ -49,17 +49,15 @@ class SemFilter:
     instruction: str
     child: Node
     client: LLMClient
-    batch_size: int = 20
+    # batch_size: int = 20
 
     def __iter__(self) -> Iterator[Row]:
-        for batch in itertools.batched(self.child, self.batch_size):
+        for row in self.child:
             kept: pd.DataFrame = sem_filter(
-                pd.DataFrame(list(batch)), self.instruction, self.client
+                pd.DataFrame([row]), self.instruction, self.client
             )
-            # The index of a kept row is its position in the batch. Yielding the
-            # original row avoids pandas type changes such as int -> float.
-            for position in kept.index:
-                yield batch[position]
+            if not kept.empty:
+                yield row
 
 
 @dataclass
