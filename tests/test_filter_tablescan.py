@@ -2,7 +2,7 @@ import duckdb
 import pandas as pd
 from fake_client import FakeClient
 
-from aidm_semantic_query.plan.node import Count, SemFilter, TableScan
+from aidm_semantic_query.plan.node import Count, Limit, Project, SemFilter, TableScan
 
 table: pd.DataFrame = pd.DataFrame(
     {
@@ -67,3 +67,16 @@ def test_count_is_zero_when_no_row_passes() -> None:
         client=client,
     )
     assert list(Count(child=filtered)) == [{"count": 0}]
+
+
+def test_early_stop_limit(client: FakeClient) -> None:
+    filtered: SemFilter = SemFilter(
+        instruction="Is this a valid name? Name: {name}",
+        child=make_scan(where="id < 5"),
+        client=client,
+    )
+    limit_rows: int = 2
+    projected = Project(columns=("id",), child=filtered)
+    limit: Limit = Limit(num_rows=limit_rows, child=projected)
+    result: pd.DataFrame = pd.DataFrame(data=limit, columns=["id"])
+    assert len(result) == limit_rows
