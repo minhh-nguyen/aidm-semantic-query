@@ -1,4 +1,3 @@
-import json
 from typing import Any
 
 import pandas as pd
@@ -6,6 +5,7 @@ import pandas as pd
 from aidm_semantic_query.llm.client import LLMClient, Message
 from aidm_semantic_query.sem_ops.common import (
     build_messages,
+    complete_json,
     parse_columns,
 )
 
@@ -29,15 +29,12 @@ def sem_map(
         "Do not add explanations."
     )
 
-    answers: list[str] = []
+    keys: list[str] = list(output_columns)
+    results: list[dict[str, Any]] = []
     for row in df.to_dict(orient="records"):
         messages: list[Message] = build_messages(
             row, columns, map_command, system_prompt
         )
-        answers.append(client.complete(messages).strip())
-
-    results: list[dict[str, Any]] = []
-    for a in answers:
-        results.append(json.loads(a))
+        results.append(complete_json(client, messages, keys))
 
     return pd.concat([df.reset_index(drop=True), pd.DataFrame(results)], axis=1)

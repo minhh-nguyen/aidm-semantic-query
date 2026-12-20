@@ -9,7 +9,11 @@ Basic version: one request per row, sent one after another.
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient, Message
-from aidm_semantic_query.sem_ops.common import build_messages, parse_bool, parse_columns
+from aidm_semantic_query.sem_ops.common import (
+    build_messages,
+    parse_bool_answer,
+    parse_columns,
+)
 
 #: Same for every row, so it does not depend on the data.
 FILTER_PROMPT: str = (
@@ -27,6 +31,6 @@ def sem_filter(df: pd.DataFrame, instruction: str, client: LLMClient) -> pd.Data
     for row in df.to_dict(orient="records"):
         messages: list[Message] = build_messages(row, columns, claim, FILTER_PROMPT)
         answer: str = client.complete(messages)
-        mask.append(parse_bool(answer))
+        mask.append(parse_bool_answer(answer))
 
     return df.loc[mask]
