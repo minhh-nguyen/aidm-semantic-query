@@ -1,4 +1,4 @@
-## First try with Q1 movie
+## Q1 movie
 
 ```sh
 ❯ uv run --env-file .env python scripts/run_movie_q1.py
@@ -38,4 +38,36 @@ time=0.1s LLMStats(calls=120, prompt_tokens=11119, completion_tokens=480, cost_u
 sample: gold rows + 13 random negatives (seed 0)
 precision=1.00 recall=1.00 f1=1.00
 time=152.2s LLMStats(calls=20, prompt_tokens=5624, completion_tokens=80, cost_usd=0.0006024000000000001)
+```
+
+## Q3 ecommerce
+
+```sh
+aidm-semantic-query on  main [!?⇡] is 📦 v0.1.0 via 🐍 v3.15.2 took 21s
+❯ uv run --env-file .env python scripts/ecomm/q3_ecomm.py
+sample: 5 brands x 4 rows (seed 0)
+ari=1.00
+       id                   category
+0   46079                     ADIDAS
+1    5799                     ADIDAS
+2   46409                     ADIDAS
+3    4804                     ADIDAS
+4   53092                   FABINDIA
+5   46013                   FABINDIA
+6   30696                   FABINDIA
+7   34920                   FABINDIA
+8   14342                       NIKE
+9    6696                       NIKE
+10  31211                       NIKE
+11  44230                       NIKE
+12   7844                       PUMA
+13   3622                       PUMA
+14  29233                       PUMA
+15  16986                       PUMA
+16  20828  UNITED COLORS OF BENETTON
+17  43299  UNITED COLORS OF BENETTON
+18  11429  UNITED COLORS OF BENETTON
+19  19969  UNITED COLORS OF BENETTON
+time=0.0s LLMStats(calls=20, prompt_tokens=6226, completion_tokens=196, cost_usd=0.0007206000000000001)
+
 ```

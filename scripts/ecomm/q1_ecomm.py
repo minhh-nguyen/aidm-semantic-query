@@ -32,12 +32,6 @@ PARQUET_COLUMNS: list[str] = [
 ]
 NUM_NEGATIVES: int = 13
 SEED: int = 0
-# Only text columns reach the model; brandName and articleType are the ground
-# truth, so they are used for scoring and never named in the instruction.
-INSTRUCTION: str = (
-    "The product is a backpack from Reebok. "
-    "Name: {productDisplayName}. Description: {description}"
-)
 
 
 def description_of(descriptors: dict[str, Any] | None) -> str:
@@ -79,13 +73,20 @@ def run_q1(products: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         table="styles",
         columns=("id", "productDisplayName", "description"),
     )
+
+    # Only text columns reach the model; brandName and articleType are the ground
+    # truth, so they are used for scoring and never named in the instruction.
+    INSTRUCTION: str = (
+        "The product is a backpack from Reebok. "
+        "Name: {productDisplayName}. Description: {description}"
+    )
+
     filtered = SemFilter(instruction=INSTRUCTION, child=scan, client=client)
     projected = Project(columns=("id",), child=filtered)
     return pd.DataFrame(data=projected, columns=["id"])
 
 
 def f1_score(precision: float, recall: float) -> float:
-    """Harmonic mean: high only when both precision and recall are high."""
     total: float = precision + recall
     return 2 * precision * recall / total if total else 0.0
 

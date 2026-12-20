@@ -67,7 +67,7 @@ class SemMap:
     instruction: str
     child: Node
     client: LLMClient
-    output_columns: dict[str, str]  # column name: describe column
+    output_columns: dict[str, str]  # new column name: describe column
 
     def __iter__(self) -> Iterator[Row]:
         for row in self.child:

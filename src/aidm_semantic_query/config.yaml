@@ -7,4 +7,4 @@ model: gpt-6-luna
 temperature: 1 #0.0, 0.2 failed (?) even the docs said between 0 and 2 ?h
 max_tokens: 512
 cache: true
-debug: true
+debug: false
