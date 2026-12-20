@@ -67,7 +67,7 @@ class SemMap:
     instruction: str
     child: Node
     client: LLMClient
-    output_columns: dict[str, str]
+    output_columns: dict[str, str]  # column name: describe column
 
     def __iter__(self) -> Iterator[Row]:
         for row in self.child:
@@ -75,7 +75,7 @@ class SemMap:
                 pd.DataFrame([row]), self.instruction, self.client, self.output_columns
             )
             if not kept.empty:
-                yield row
+                yield kept.to_dict(orient="records")[0]
 
 
 @dataclass

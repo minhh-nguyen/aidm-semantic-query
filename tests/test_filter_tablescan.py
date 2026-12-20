@@ -1,8 +1,9 @@
 import duckdb
 import pandas as pd
-from fake_client import FakeClient
 
+# from fake_client import FakeClient
 from aidm_semantic_query.plan.node import Count, Limit, Project, SemFilter, TableScan
+from tests.client.fake_client import FakeClient
 
 table: pd.DataFrame = pd.DataFrame(
     {
@@ -80,3 +81,16 @@ def test_early_stop_limit(client: FakeClient) -> None:
     limit: Limit = Limit(num_rows=limit_rows, child=projected)
     result: pd.DataFrame = pd.DataFrame(data=limit, columns=["id"])
     assert len(result) == limit_rows
+    assert client.stats.calls == limit_rows
+
+
+def test_only_named_columns_reach_the_model(client: FakeClient) -> None:
+    filtered: SemFilter = SemFilter(
+        instruction="Is this a valid name? Name: {name}",
+        child=make_scan(where="id = 1"),
+        client=client,
+    )
+    list(filtered)
+    prompt: str = client.requests[0][1]["content"]
+    assert "Alice" in prompt
+    assert "[id]" not in prompt

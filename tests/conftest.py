@@ -1,7 +1,8 @@
 """Shared pytest fixtures."""
 
 import pytest
-from fake_client import FakeClient
+
+from tests.client.fake_client import FakeClient
 
 
 @pytest.fixture
