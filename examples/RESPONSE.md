@@ -3,16 +3,16 @@
 Command per query: `uv run --env-file .env python -m benchmark.<name>`. Real API calls
 were allowed for this run. Some numbers come from cache hits, so `time` is not a fair speed test.
 
-| Benchmark  | Real LLM | Result                                                                                | Time        | Calls | Cost (USD) |
-| ---------- | -------- | ------------------------------------------------------------------------------------- | ----------- | ----- | ---------- |
-| movie_q1   | yes      | precision=1.00 recall=1.00                                                            | 15.4s       | 20    | 0.0006     |
-| movie_q3   | yes      | predicted=7 gold=14 relative_error=0.50                                               | 68.1s       | 120   | 0.0030     |
-| ecomm_q1   | yes      | precision=1.00 recall=1.00 f1=1.00 (20-row sample)                                    | 11.5s       | 20    | 0.0007     |
-| ecomm_q3   | yes      | ari=1.00 (20-row sample)                                                              | 187.3s      | 20    | 0.0010     |
-| mmqa_q1    | yes      | precision=1.00 recall=1.00 (100 rows, 1 call after relational filter)                 | 8.1s        | 1     | 0.00003    |
+| Benchmark  | Real LLM | Result                                                                                  | Time        | Calls | Cost (USD) |
+| ---------- | -------- | --------------------------------------------------------------------------------------- | ----------- | ----- | ---------- |
+| movie_q1   | yes      | precision=1.00 recall=1.00                                                              | 15.4s       | 20    | 0.0006     |
+| movie_q3   | yes      | predicted=7 gold=14 relative_error=0.50                                                 | 68.1s       | 120   | 0.0030     |
+| ecomm_q1   | yes      | precision=1.00 recall=1.00 f1=1.00 (20-row sample)                                      | 11.5s       | 20    | 0.0007     |
+| ecomm_q3   | yes      | ari=1.00 (20-row sample)                                                                | 187.3s      | 20    | 0.0010     |
+| mmqa_q1    | yes      | precision=1.00 recall=1.00 (100 rows, 1 call after relational filter)                   | 8.1s        | 1     | 0.00003    |
 | animals_q1 | yes      | predicted=11 gold=11 relative_error=0.00; precision=0.73 recall=0.73 (8 TP, 3 FP, 3 FN) | 148.6s      | 200   | 0.0163     |
-| mmqa_q2a   | yes      | precision=0.2273 recall=1.0000 (1300 rows, 600 calls)                                 | not printed | 600   | 0.0321     |
-| mmqa_q7    | yes      | precision=0.5000 recall=1.0000                                                        | not printed | 2500  | 0.1299     |
+| mmqa_q2a   | yes      | precision=0.2273 recall=1.0000 (1300 rows, 600 calls)                                   | not printed | 600   | 0.0321     |
+| mmqa_q7    | yes      | precision=0.5000 recall=1.0000                                                          | not printed | 2500  | 0.1299     |
 
 Notes:
 
