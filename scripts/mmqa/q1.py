@@ -22,6 +22,7 @@ import pandas as pd
 from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_logging
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemMap, TableScan
+from scripts.common import normalize
 
 DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
 BEN_PIAZZA_DATA = DATA / "ben_piazza.csv"
@@ -65,11 +66,6 @@ def run_q1(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     )
     projected = Project(columns=("director",), child=mapped)
     return pd.DataFrame(data=projected, columns=["director"])
-
-
-def normalize(name: str) -> str:
-    """Same normalisation as SemBench: strip spaces and quotes, lower-case."""
-    return name.strip(' "').lower()
 
 
 def evaluate(result: pd.DataFrame) -> tuple[float, float]:
