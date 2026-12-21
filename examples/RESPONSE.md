@@ -69,5 +69,4 @@ ari=1.00
 18  11429  UNITED COLORS OF BENETTON
 19  19969  UNITED COLORS OF BENETTON
 time=0.0s LLMStats(calls=20, prompt_tokens=6226, completion_tokens=196, cost_usd=0.0007206000000000001)
-
 ```

@@ -29,7 +29,6 @@ GROUND_TRUTH = Path(
 
 
 def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
-    """Plan: TableScan -> SemMap -> Project(id, category)."""
     connection: duckdb.DuckDBPyConnection = duckdb.connect()
 
     image_dir = DATA / "images"
@@ -45,16 +44,19 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
 
     connection.execute(
         """
+        CREATE VIEW v_track AS
+        SELECT DISTINCT track FROM ap_warrior;
+
         CREATE VIEW q2a AS
-        SELECT t.id, t.track, i.uri
-        FROM ap_warrior t, images i
+        SELECT v.track, i.uri
+        FROM v_track v, images i
         """
     )
 
     scan = TableScan(
         connection=connection,
         table="q2a",
-        columns=("ID", "Track", "uri"),
+        columns=("Track", "uri"),
     )
 
     # send the data from {<column>} to the model
@@ -69,8 +71,16 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         child=scan,
         client=client,
     )
-    projected = Project(columns=("ID", "uri"), child=mapped)
-    return pd.DataFrame(data=projected, columns=["ID", "uri"])
+    projected = Project(columns=("Track", "uri"), child=mapped)
+    matches = pd.DataFrame(data=projected, columns=["Track", "uri"])
+    connection.register("matches", matches)
+    return connection.execute(
+        """
+        SELECT a.ID, a.Track, m.uri
+        FROM ap_warrior a
+        JOIN matches m ON m.Track = a.Track
+        """
+    ).df()
 
 
 def evaluate(result: pd.DataFrame) -> tuple[float, float]:
@@ -99,7 +109,6 @@ def main() -> None:
 
     fake_client = FakeClient()
     ap_warrior: pd.DataFrame = pd.read_csv(AP_WARRIOR)
-
     result: pd.DataFrame = run_q2a(ap_warrior, fake_client)
     precision, recall = evaluate(result)
     print(result)
