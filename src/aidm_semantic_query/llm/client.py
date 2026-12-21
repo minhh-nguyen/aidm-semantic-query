@@ -87,12 +87,9 @@ class LLMClient:
         """Start counting from zero, e.g. before each benchmark query."""
         self.stats = LLMStats()
 
-    # def __repr__(self) -> str:
-    #     return f"LLMClient(model={self.model})"
-
     def _reasoning_effort(self, messages: list[Message]) -> str:
         "Compute effort based on messages length and characters"
-        total_characters = sum(len(message) for message in messages)
+        total_characters = sum(len(message.content) for message in messages)
         if total_characters < 100:
             return EFFORT.NONE.value
         elif total_characters < 1000:
