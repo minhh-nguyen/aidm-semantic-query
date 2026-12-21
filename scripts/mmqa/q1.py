@@ -32,7 +32,6 @@ GROUND_TRUTH = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/q1.jso
 def run_q1(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: TableScan -> SemMap -> Project(id, category)."""
     connection: duckdb.DuckDBPyConnection = duckdb.connect()
-    # Register only the columns the engine needs, with a plain-text description.
     roles = pd.read_csv(BEN_PIAZZA_DATA)
     connection.register("roles", roles)  # ben_piazza.csv
 
@@ -54,8 +53,7 @@ def run_q1(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         columns=("title", "text"),
     )
 
-    # Only text columns reach the model; brandName and articleType are the ground truth,
-    # so they are used for scoring and never named in the instruction.
+    # Only {text} columns reach the model
     map_instruction: str = (
         "Extract the director name from the following movie description: {text}"
     )
