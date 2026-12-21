@@ -2,14 +2,17 @@ import json
 import logging
 import re
 from collections.abc import Hashable
-from typing import Any
+from typing import Any, Literal, TypedDict
 
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient, Message
 
-#: Column references in an instruction, e.g. "{reviewText}".
-COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+)\}")
+#: Column references in an instruction, e.g. "{reviewText}" or "{ImagePath:image}".
+#: The optional ":image" suffix is not captured, so findall still returns bare names.
+COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+)(?::image)?\}")
+#: Column references marked as images, e.g. "{ImagePath:image}"; the name is captured.
+IMAGE_COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+):image\}")
 #: A whole answer wrapped in a Markdown code fence, with or without "json".
 CODE_FENCE_PATTERN: re.Pattern[str] = re.compile(
     r"```(?:json)?\s*(.*?)\s*```", re.DOTALL
@@ -22,17 +25,21 @@ from pathlib import Path
 IMAGE_SUFFIXES: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp"})
 
 
-def is_image_path(value: object) -> bool:
-    """True if ``value`` is the path of an existing image file."""
-    if not isinstance(value, str):
-        return False
-    path: Path = Path(value)
-    return path.suffix.lower() in IMAGE_SUFFIXES and path.is_file()
+class ImageData(TypedDict):
+    url: str
 
 
-def image_part(path: Path) -> dict[str, Any]:
+class ImageContent(TypedDict):
+    type: Literal["image_url"]
+    image_url: ImageData
+
+
+def encode_image(path: Path) -> ImageContent:
     """Encode an image file as an ``image_url`` content part."""
     mime_type: str | None = mimetypes.guess_type(path.name)[0]
+    if mime_type is None or not mime_type.startswith("image/"):
+        raise ValueError(f"not an image file: {path.name!r} (type {mime_type})")
+
     data: str = base64.b64encode(path.read_bytes()).decode("ascii")
     return {
         "type": "image_url",
@@ -56,21 +63,73 @@ def parse_columns(instruction: str, df: pd.DataFrame) -> list[str]:
     return columns
 
 
+def marked_image_part(column: str, value: object) -> dict[str, ImageContent]:
+    """Encode the file named by a column marked ``{column:image}``, or raise.
+
+    A marked column must never fall back to text: a path sent as text makes the
+    model answer without seeing the image, and nothing reports it.
+    """
+    if value is None or (not isinstance(value, Path) and pd.isna(value)):
+        raise ValueError(f"image column {column!r} has a missing value ({value!r})")
+    if not isinstance(value, (str, Path)):
+        raise TypeError(f"image column {column!r} holds {value!r}, not a file path")
+    if isinstance(value, str) and not value.strip():
+        raise ValueError(f"image column {column!r} has an empty path")
+    path: Path = Path(value)
+    if not path.is_file():
+        raise FileNotFoundError(f"image column {column!r}: file not found: {path}")
+    try:
+        return encode_image(path)
+    except ValueError as error:
+        raise ValueError(f"image column {column!r}: {path}: {error}") from error
+
+
+def check_image_columns(df: pd.DataFrame, image_columns: frozenset[str]) -> None:
+    """Validate every marked image cell in ``df`` before any LLM call; raise on the first bad one."""
+    for column in image_columns:
+        for row_number, value in enumerate(df[column]):
+            try:
+                marked_image_part(column, value)
+            except ValueError as error:
+                raise ValueError(f"row {row_number}: {error}") from error
+            except FileNotFoundError as error:
+                raise FileNotFoundError(f"row {row_number}: {error}") from error
+
+
 def build_messages(
-    row: dict[Hashable, Any], columns: list[str], claim: str, system_prompt: str
+    row: dict[Hashable, Any],
+    columns: list[str],
+    claim: str,
+    system_prompt: str,
+    *,
+    image_columns: frozenset[str] = frozenset(),
 ) -> list[Message]:
-    """Build the chat messages for one row; image columns are attached as images."""
+    """Build the chat messages for one row.
+
+    Columns in ``image_columns`` (marked ``{name:image}`` in the instruction) are
+    attached as images; every other column is sent as text.
+    """
     context: str = ""
-    images: list[dict[str, Any]] = []
+    image_contents: list[ImageContent] = []
     for column in columns:
-        if is_image_path(row[column]):
-            images.append(image_part(Path(row[column])))
-            context += f"[{column}]: (attached image {len(images)})\n"
-        else:
-            context += f"[{column}]: «{row[column]}»\n"
+        value: Any = row[column]
+        if column in image_columns:
+            image_contents.append(marked_image_part(column, value))
+            context += f"[{column}]: (attached image {len(image_contents)})\n"
+            continue
+        if (
+            isinstance(value, str)
+            and Path(value).suffix.lower() in IMAGE_SUFFIXES
+            and Path(value).is_file()
+        ):
+            raise ValueError(
+                f"column {column!r} holds the image file {value!r}; "
+                f"mark it in the instruction as {{{column}:image}}"
+            )
+        context += f"[{column}]: «{value}»\n"
     text: str = f"Context:\n{context}\nClaim: {claim}"
     content: str | list[dict[str, Any]] = (
-        [{"type": "text", "text": text}, *images] if images else text
+        [{"type": "text", "text": text}, *image_contents] if image_contents else text
     )
     return [
         {"role": "system", "content": system_prompt},

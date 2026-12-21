@@ -76,7 +76,7 @@ def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         instruction=(
             "You will be provided with an airline name and an image. "
             "Determine if the image shows the logo of the airline. "
-            "Airline: {Airlines}, Image: {uri}"
+            "Airline: {Airlines}, Image: {uri:image}"
         ),
         child=TableScan(
             connection=connection,

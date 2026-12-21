@@ -11,6 +11,7 @@ dependencies = [
     "dotenv>=0.9.9",
     "duckdb>=1.5.0",
     "ipykernel>=7.4.0",
+    "kaggle>=2.2.5",
     "kagglehub>=1.0.3",
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",

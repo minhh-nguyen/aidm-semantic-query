@@ -23,13 +23,6 @@ STYLES_DETAILS_PARQUET: Path = (
     / "SemBench/files/ecomm/data/fashion_product_images/styles_details.parquet"
 )
 #: Only these columns are read: the whole table is ~20k characters per row.
-PARQUET_COLUMNS: list[str] = [
-    "id",
-    "brandName",
-    "articleType",
-    "productDisplayName",
-    "productDescriptors",
-]
 NUM_NEGATIVES: int = 13
 SEED: int = 0
 
@@ -76,12 +69,14 @@ def run_q1(products: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
 
     # Only text columns reach the model; brandName and articleType are the ground
     # truth, so they are used for scoring and never named in the instruction.
-    INSTRUCTION: str = (
-        "The product is a backpack from Reebok. "
-        "Name: {productDisplayName}. Description: {description}"
+    filtered = SemFilter(
+        instruction=(
+            "The product is a backpack from Reebok. "
+            "Name: {productDisplayName}. Description: {description}"
+        ),
+        child=scan,
+        client=client,
     )
-
-    filtered = SemFilter(instruction=INSTRUCTION, child=scan, client=client)
     projected = Project(columns=("id",), child=filtered)
     return pd.DataFrame(data=projected, columns=["id"])
 
@@ -108,7 +103,16 @@ def main() -> None:
     setup_logging(config)
     client: LLMClient = LLMClient(config)
     products: pd.DataFrame = stratified_sample(
-        pd.read_parquet(STYLES_DETAILS_PARQUET, columns=PARQUET_COLUMNS)
+        pd.read_parquet(
+            STYLES_DETAILS_PARQUET,
+            columns=[
+                "id",
+                "brandName",
+                "articleType",
+                "productDisplayName",
+                "productDescriptors",
+            ],
+        )
     )
 
     start: float = time.perf_counter()

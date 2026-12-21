@@ -195,14 +195,13 @@ def test_sem_map_allows_literal_braces_in_instruction() -> None:
 
 
 def test_sem_map_sends_image_content(tmp_path: Path) -> None:
-    # Assumes image columns hold a file path. If you choose another way to mark
-    # an image column, change the DataFrame here and keep the assertions.
+    # An image column is marked in the instruction as {column:image}.
     image_path: Path = tmp_path / "zebra.png"
     image_path.write_bytes(PNG_BYTES)
     images: pd.DataFrame = pd.DataFrame({"image": [str(image_path)]})
     client: FakeClient = FakeClient(answer='{"animal": "zebra"}')
 
-    sem_map(images, "Name the animal in {image}", client, {"animal": "animal name"})
+    sem_map(images, "Name the animal in {image:image}", client, {"animal": "animal name"})
 
     content: object = client.requests[0][1]["content"]
     assert isinstance(content, list), "an image needs a list of content parts"

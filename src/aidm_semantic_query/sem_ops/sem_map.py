@@ -5,6 +5,7 @@ import pandas as pd
 from aidm_semantic_query.llm.client import LLMClient, Message
 from aidm_semantic_query.sem_ops.common import (
     COLUMN_PATTERN,
+    IMAGE_COLUMN_PATTERN,
     build_messages,
     complete_json,
     parse_columns,
@@ -21,6 +22,8 @@ def sem_map(
     The answer for each row is stored in ``output_column``.
     """
     columns: list[str] = parse_columns(instruction, df)
+    # Read the ":image" markers before COLUMN_PATTERN.sub strips them.
+    image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
     map_command: str = COLUMN_PATTERN.sub(lambda match: match[1], instruction)
     # An output column with the name of an input column replaces it.
     kept: pd.DataFrame = df.drop(columns=list(output_columns), errors="ignore")
@@ -38,7 +41,7 @@ def sem_map(
     results: list[dict[str, Any]] = []
     for row in df.to_dict(orient="records"):
         messages: list[Message] = build_messages(
-            row, columns, map_command, system_prompt
+            row, columns, map_command, system_prompt, image_columns=image_columns
         )
         results.append(complete_json(client, messages, keys))
 
