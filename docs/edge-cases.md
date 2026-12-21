@@ -52,7 +52,7 @@ Each row: situation → behavior → evidence. Evidence labels:
 | MMQA     | `image_filepath` has the prefix `PWD/`                                             | q2a and q7 list the `images/` directory and build the `uri` column from the real paths, not using the `image_filepath` column. [code]                                                       |
 | MMQA     | Ground truth has only the **file name**, the result has the full path              | `evaluate` compares `Path(uri).name`. [code]                                                                                                                                                |
 | MMQA q2a | Image extension                                                                    | The script accepts only `.png` and `.jpg`; q7 accepts every extension in `IMAGE_SUFFIXES`. [code]                                                                                           |
-| MMQA q2a | `{uri}` is missing `:image`                                                        | With a real image this raises a `ValueError` asking for the marker. **Needs a fix before a real run.** [code]                                                                               |
+| MMQA q2a | `{uri}` without `:image` (fixed in commit `19db826`; q2a now uses `{uri:image}`)   | If the marker is left out, a real image file raises a `ValueError` asking for it. [code]                                                                                                    |
 
 ## 3. Model answers
 
@@ -119,9 +119,9 @@ Each row: situation → behavior → evidence. Evidence labels:
 
 ## 7. Known gaps, not handled yet
 
-1. `sem_filter` silently turns a badly formatted answer into False.
+1. `sem_filter` does not retry and silently turns a badly formatted answer into False (no log).
 2. An unmarked column pointing to a nonexistent image is sent as text.
 3. `check_image_columns` does not attach a row number to `TypeError`.
 4. The window of 20 requests makes a small `LIMIT` still cost about 20 calls.
-5. `SemMap` is sequential; `Join`, `GroupBy`, `OrderBy` do not exist yet.
+5. `SemMap` is still sequential (one row at a time); only `SemFilter` is parallel. `Join`, `GroupBy`, `OrderBy` do not exist yet.
 6. The 960 px threshold is fixed, not chosen per query.
