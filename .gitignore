@@ -17,6 +17,7 @@ htmlcov/
 
 # API response cache produced by how_to_use_api_proxy.py
 openai_cache/
+logs/
 .agents/
 
 .DS_Store

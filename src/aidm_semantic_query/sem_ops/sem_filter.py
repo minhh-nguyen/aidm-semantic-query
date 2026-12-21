@@ -32,7 +32,10 @@ def sem_filter(df: pd.DataFrame, instruction: str, client: LLMClient) -> pd.Data
     image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
     # Not str.format: it treats every {} as a placeholder, so a literal example such
     # as {"stars": 5} raises KeyError. Only {column_name} is replaced here.
-    claim: str = COLUMN_PATTERN.sub(lambda match: match[1], instruction)
+    # Image placeholders vanish from the claim: their column name must not reach the prompt.
+    claim: str = COLUMN_PATTERN.sub(
+        lambda match: "" if match[1] in image_columns else match[1], instruction
+    )
     mask: list[bool] = []
     for row in df.to_dict(orient="records"):
         messages: list[Message] = build_messages(

@@ -5,8 +5,9 @@ import pandas as pd
 import pytest
 
 from aidm_semantic_query.sem_ops.common import check_image_columns
+from tests.image_fixtures import real_png_bytes
 
-PNG_BYTES: bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+PNG_BYTES: bytes = real_png_bytes()
 
 
 def write_png(path: Path) -> str:

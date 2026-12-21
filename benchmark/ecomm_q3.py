@@ -10,14 +10,14 @@ BigQuery original (SemBench/files/ecomm/queries/dialects/bigquery/q3.sql):
 """
 
 import math
-import time
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import pandas as pd
+from aidm_semantic_query.benchmark import QueryBenchmark, connect_with_tables
 
-from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_logging
+from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemMap, TableScan
 
@@ -38,12 +38,11 @@ def description_of(descriptors: dict[str, Any] | None) -> str:
 
 def run_q3(products: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: TableScan -> SemMap -> Project(id, category)."""
-    connection: duckdb.DuckDBPyConnection = duckdb.connect()
     # Register only the columns the engine needs, with a plain-text description.
     table: pd.DataFrame = products[["id", "productDisplayName"]].assign(
         description=products["productDescriptors"].map(description_of)
     )
-    connection.register("styles", table)
+    connection: duckdb.DuckDBPyConnection = connect_with_tables({"styles": table})
     scan = TableScan(
         connection=connection,
         table="styles",
@@ -97,37 +96,50 @@ def evaluate(result: pd.DataFrame, products: pd.DataFrame) -> float:
     return adjusted_rand_index(joined["brandName"], joined["category"])  # pyright: ignore[reportArgumentType]
 
 
+#: Only these columns are read: the whole table is ~20k characters per row.
+PARQUET_COLUMNS: list[str] = [
+    "id",
+    "brandName",
+    "productDisplayName",
+    "productDescriptors",
+]
+
+
+class EcommQ3Benchmark(QueryBenchmark[pd.DataFrame, float]):
+    def load_data(self) -> pd.DataFrame:
+        return brand_sample(
+            pd.read_parquet(STYLES_DETAILS_PARQUET, columns=PARQUET_COLUMNS)
+        )
+
+    def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+        result: pd.DataFrame = run_q3(data, client)
+        # Normalize the brand name inside the timed section, as the script always did.
+        result["category"] = (
+            result["category"].fillna("UNKNOWN").str.strip().str.upper()
+        )
+        return result
+
+    def evaluate(self, result: pd.DataFrame, data: pd.DataFrame) -> float:
+        return evaluate(result, data)
+
+    def format_metrics(self, metrics: float) -> str:
+        return f"sample: {NUM_BRANDS} brands x {ROWS_PER_BRAND} rows (seed {SEED})\nari={metrics:.2f}"
+
+    def report(
+        self,
+        result: pd.DataFrame,
+        metrics: float,
+        elapsed_s: float,
+        client: LLMClient,
+    ) -> None:
+        # This script prints the metrics before the result table.
+        print(self.format_metrics(metrics))
+        print(result)
+        self.print_footer(elapsed_s, client)
+
+
 def main() -> None:
-    config: Config = load_config()
-    setup_logging(config)
-    client: LLMClient = LLMClient(config)
-
-    #: Only these columns are read: the whole table is ~20k characters per row.
-    PARQUET_COLUMNS: list[str] = [
-        "id",
-        "brandName",
-        "productDisplayName",
-        "productDescriptors",
-    ]
-    products: pd.DataFrame = brand_sample(
-        pd.read_parquet(STYLES_DETAILS_PARQUET, columns=PARQUET_COLUMNS)
-    )
-
-    start: float = time.perf_counter()
-
-    result: pd.DataFrame = run_q3(products, client)
-    result["category"] = (
-        result["category"].fillna("UNKNOWN").str.strip().str.upper()
-    )  # Normalize results (brand name)
-
-    elapsed_s: float = time.perf_counter() - start
-
-    ari: float = evaluate(result, products)
-    print(f"sample: {NUM_BRANDS} brands x {ROWS_PER_BRAND} rows (seed {SEED})")
-    print(f"ari={ari:.2f}")
-
-    print(result)
-    print(f"time={elapsed_s:.1f}s {client.stats}")
+    EcommQ3Benchmark().run()
 
 
 if __name__ == "__main__":

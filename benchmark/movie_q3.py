@@ -10,13 +10,17 @@ BigQuery original (SemBench/files/movie/query/bigquery/Q3.sql):
     clearly positive, review: ', r.reviewText));
 """
 
-import time
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_logging
+from aidm_semantic_query.benchmark import (
+    QueryBenchmark,
+    connect_with_tables,
+    relative_error,
+)
+from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Count, SemFilter, TableScan
 
@@ -28,21 +32,13 @@ INSTRUCTION: str = (
 
 def run_q3(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Return one row with the number of clearly positive taken_3 reviews."""
-    connection: duckdb.DuckDBPyConnection = duckdb.connect()
     table_name = "reviews"
-    connection.register(table_name, reviews)
+    connection: duckdb.DuckDBPyConnection = connect_with_tables({table_name: reviews})
 
     scan = TableScan(connection, table_name, ("reviewText",), where="id = 'taken_3'")
     filtered = SemFilter(instruction=INSTRUCTION, child=scan, client=client)
     count = Count(child=filtered, output_column="positive_review_cnt")
     return pd.DataFrame(data=count, columns=["positive_review_cnt"])
-
-
-def relative_error(predicted: int, gold: int) -> float:
-    """SemBench's relative error for aggregates: |predicted - gold| / |gold|."""
-    if gold != 0:
-        return abs(predicted - gold) / abs(gold)
-    return float("inf") if predicted != 0 else 0.0
 
 
 def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[int, int, float]:
@@ -57,21 +53,26 @@ def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[int, int, flo
     return predicted, gold, relative_error(predicted, gold)
 
 
+class MovieQ3Benchmark(QueryBenchmark[pd.DataFrame, tuple[int, int, float]]):
+    def load_data(self) -> pd.DataFrame:
+        # All rows are loaded into DuckDB; only the taken_3 rows reach the LLM.
+        return pd.read_csv(REVIEWS_CSV)
+
+    def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+        return run_q3(data, client)
+
+    def evaluate(
+        self, result: pd.DataFrame, data: pd.DataFrame
+    ) -> tuple[int, int, float]:
+        return evaluate(result, data)
+
+    def format_metrics(self, metrics: tuple[int, int, float]) -> str:
+        predicted, gold, error = metrics
+        return f"predicted={predicted} gold={gold} relative_error={error:.2f}"
+
+
 def main() -> None:
-    config: Config = load_config()
-    setup_logging(config)
-    client: LLMClient = LLMClient(config)
-    # All rows are loaded into DuckDB; only the taken_3 rows reach the LLM.
-    reviews: pd.DataFrame = pd.read_csv(REVIEWS_CSV)
-
-    start: float = time.perf_counter()
-    result: pd.DataFrame = run_q3(reviews, client)
-    elapsed_s: float = time.perf_counter() - start
-
-    predicted, gold, error = evaluate(result, reviews)
-    print(result)
-    print(f"predicted={predicted} gold={gold} relative_error={error:.2f}")
-    print(f"time={elapsed_s:.1f}s {client.stats}")
+    MovieQ3Benchmark().run()
 
 
 if __name__ == "__main__":

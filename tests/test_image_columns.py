@@ -8,9 +8,10 @@ import pytest
 
 from aidm_semantic_query.sem_ops.sem_filter import sem_filter
 from tests.client.fake_client import FakeClient
+from tests.image_fixtures import real_png_bytes
 
 #: PNG signature plus filler; it is only base64-encoded, never decoded.
-PNG_BYTES: bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+PNG_BYTES: bytes = real_png_bytes()
 
 
 def write_png(directory: Path, name: str) -> Path:
@@ -35,7 +36,7 @@ def test_marked_png_is_sent_as_image_part(tmp_path: Path, client: FakeClient) ->
     assert content[0]["type"] == "text"
     parts: list[dict[str, Any]] = [p for p in content if p["type"] == "image_url"]
     assert len(parts) == 1
-    assert parts[0]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert parts[0]["image_url"]["url"].startswith("data:image/jpeg;base64,")
 
 
 def test_marked_missing_file_raises(tmp_path: Path, client: FakeClient) -> None:
@@ -95,8 +96,8 @@ def test_two_marked_columns_give_two_parts_in_order(
 ) -> None:
     first: Path = tmp_path / "first.png"
     second: Path = tmp_path / "second.png"
-    first.write_bytes(PNG_BYTES + b"1")
-    second.write_bytes(PNG_BYTES + b"2")
+    first.write_bytes(real_png_bytes(8, 8))
+    second.write_bytes(real_png_bytes(9, 9))
     df: pd.DataFrame = pd.DataFrame({"left": [str(first)], "right": [str(second)]})
 
     sem_filter(df, "Do {left:image} and {right:image} show the same animal?", client)

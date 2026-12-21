@@ -208,5 +208,6 @@ def test_sem_map_sends_image_content(tmp_path: Path) -> None:
     urls: list[str] = [
         part["image_url"]["url"] for part in content if part["type"] == "image_url"
     ]
-    encoded: str = base64.b64encode(PNG_BYTES).decode("ascii")
-    assert urls == [f"data:image/png;base64,{encoded}"]
+    # The encoder re-encodes as JPEG (and may downscale), so check the type, not the bytes.
+    assert len(urls) == 1
+    assert urls[0].startswith("data:image/jpeg;base64,")

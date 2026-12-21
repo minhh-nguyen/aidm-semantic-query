@@ -35,13 +35,17 @@ src/aidm_semantic_query/
   main.py                  # python -m aidm_semantic_query.main shim
   config.py                # AIDM_USER + cache path
   how_to_use_api_proxy.py  # course reference; do not modify
+  benchmark.py             # QueryBenchmark base class (template method)
   utils/text.py            # placeholder
 tests/                     # pytest target; currently no real tests
-scripts/, examples/        # runnable-only; not shipped
+benchmark/                 # runnable benchmark queries, one file each (not shipped)
+scripts/                   # runnable-only utilities (not shipped)
+examples/                  # demos and experiments (not shipped)
 ```
 
-Importable logic belongs in `src/aidm_semantic_query/`; `scripts/` and
-`examples/` are thin wrappers.
+Importable logic belongs in `src/aidm_semantic_query/`; `benchmark/`, `scripts/`
+and `examples/` are thin wrappers. Each `benchmark/<scenario>_q<n>.py` subclasses
+`QueryBenchmark` and only supplies its own load, plan and evaluation steps.
 
 ## Current state (verified)
 

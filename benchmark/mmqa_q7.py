@@ -17,7 +17,8 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_logging
+from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
+from aidm_semantic_query.config import PROJECT_ROOT, Config
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemFilter, TableScan
 from aidm_semantic_query.sem_ops.common import IMAGE_SUFFIXES
@@ -98,26 +99,33 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
         (airline, Path(uri).name)
         for airline, uri in zip(result["Airlines"], result["uri"], strict=True)
     }
-    correct: int = len(returned & gold)
-    precision: float = correct / len(returned) if returned else 0.0
-    recall: float = correct / len(gold) if gold else 0.0
-    return precision, recall
+    return precision_recall(returned, gold)
+
+
+class MmqaQ7Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    # Prints only the client stats, without the time, as the script always did.
+    show_time = False
+
+    def make_client(self, config: Config) -> LLMClient:
+        # A fake client until the real run is approved: no API call, no budget.
+        return FakeClient()
+
+    def load_data(self) -> pd.DataFrame:
+        return pd.read_csv(TAMPA_AIRPORT)
+
+    def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+        return run_q7(data, client)
+
+    def evaluate(self, result: pd.DataFrame, data: pd.DataFrame) -> tuple[float, float]:
+        return evaluate(result)
+
+    def format_metrics(self, metrics: tuple[float, float]) -> str:
+        precision, recall = metrics
+        return f"precision={precision:.4f} recall={recall:.4f}"
 
 
 def main() -> None:
-    config: Config = load_config()
-    setup_logging(config)
-    # client: LLMClient = LLMClient(config)
-
-    fake_client = FakeClient()
-    tampa_airport: pd.DataFrame = pd.read_csv(TAMPA_AIRPORT)
-    result: pd.DataFrame = run_q7(tampa_airport, fake_client)
-    precision, recall = evaluate(result)
-    print(result)
-    print(f"precision={precision:.4f} recall={recall:.4f}")
-
-    # print(client.stats)
-    print(fake_client.stats)
+    MmqaQ7Benchmark().run()
 
 
 if __name__ == "__main__":

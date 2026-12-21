@@ -7,7 +7,9 @@ Volcano model: Scan -> Filter -> Project -> Limit
 """
 
 import itertools
+from collections import deque
 from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -54,12 +56,27 @@ class SemFilter:
     client: LLMClient
 
     def __iter__(self) -> Iterator[Row]:
-        for row in self.child:
+        def keeps(row: Row) -> bool:
             kept: pd.DataFrame = sem_filter(
                 pd.DataFrame([row]), self.instruction, self.client
             )
-            if not kept.empty:
-                yield row
+            return not kept.empty
+
+        # Sliding window: keep up to WINDOW requests in flight and yield results in
+        # input order. A batch barrier would wait for its slowest request.
+        window: int = 20
+        with ThreadPoolExecutor(max_workers=window) as executor:
+            pending: deque[tuple[Row, Future[bool]]] = deque()
+            for row in self.child:
+                pending.append((row, executor.submit(keeps, row)))
+                if len(pending) == window:
+                    head_row, head_verdict = pending.popleft()
+                    if head_verdict.result():
+                        yield head_row
+            while pending:
+                head_row, head_verdict = pending.popleft()
+                if head_verdict.result():
+                    yield head_row
 
 
 @dataclass

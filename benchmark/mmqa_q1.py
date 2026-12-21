@@ -19,10 +19,15 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_logging
+from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
+from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemMap, TableScan
-from scripts.common import normalize
+
+
+def normalize(name: str) -> str:
+    """Same normalisation as SemBench: strip spaces and quotes, lower-case."""
+    return name.strip(' "').lower()
 
 DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
 BEN_PIAZZA_DATA = DATA / "ben_piazza.csv"
@@ -74,23 +79,32 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
     gold: set[str] = {normalize(name) for name in gold_names}
     # dropna: a director is None when the model never returned usable JSON.
     returned: set[str] = {normalize(name) for name in result["director"].dropna()}
-    correct: int = len(returned & gold)
-    precision: float = correct / len(returned) if returned else 0.0
-    recall: float = correct / len(gold) if gold else 0.0
-    return precision, recall
+    return precision_recall(returned, gold)
+
+
+class MmqaQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    # This script has always printed only the client stats, without the time.
+    show_time = False
+
+    def load_data(self) -> pd.DataFrame:
+        return pd.read_csv(BEN_PIAZZA_TEXT_DATA)
+
+    def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+        return run_q1(data, client)
+
+    def evaluate(
+        self, result: pd.DataFrame, data: pd.DataFrame
+    ) -> tuple[float, float]:
+        # The gold answer comes from the JSON file, not from the input data.
+        return evaluate(result)
+
+    def format_metrics(self, metrics: tuple[float, float]) -> str:
+        precision, recall = metrics
+        return f"precision={precision:.2f} recall={recall:.2f}"
 
 
 def main() -> None:
-    config: Config = load_config()
-    setup_logging(config)
-    client: LLMClient = LLMClient(config)
-    texts: pd.DataFrame = pd.read_csv(BEN_PIAZZA_TEXT_DATA)
-
-    result: pd.DataFrame = run_q1(texts, client)
-    precision, recall = evaluate(result)
-    print(result)
-    print(f"precision={precision:.2f} recall={recall:.2f}")
-    print(client.stats)
+    MmqaQ1Benchmark().run()
 
 
 if __name__ == "__main__":

@@ -1,7 +1,9 @@
 # Scripts
 
 One-off, runnable utilities that are **not** imported by the package: data
-migrations, benchmarks, index rebuilds, ad-hoc experiments.
+migrations, index rebuilds, ad-hoc experiments.
+
+Benchmark queries are not here: they live in `benchmark/` at the repository root.
 
 Run them with:
 

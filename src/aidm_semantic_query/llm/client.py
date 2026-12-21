@@ -5,6 +5,7 @@ helper ``execute_chat_completions_request``, which always caches.
 """
 
 import logging
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,6 +45,8 @@ class LLMClient:
         self.temperature: float = config.temperature
         self.max_completion_tokens: int = config.max_tokens
         self.stats: LLMStats = LLMStats()
+        # SemFilter calls complete() from several threads; stats must not race.
+        self._stats_lock: threading.Lock = threading.Lock()
         self.debug: bool = config.debug
 
     def complete(self, messages: list[Message]) -> str:
@@ -60,20 +63,22 @@ class LLMClient:
         response: dict[str, Any] = execute_chat_completions_request(request)
 
         usage: dict[str, Any] = response["usage"]
-        self.stats.calls += 1
-        self.stats.prompt_tokens += usage["prompt_tokens"]
-        self.stats.completion_tokens += usage["completion_tokens"]
         # A cached response still carries its usage, so a rerun reports the
         # same cost as the first run (reproducible benchmark numbers).
-        self.stats.cost_usd += cost_for_chat_completion(response)
-        if self.debug:
-            logger.debug(
-                "LLMClient.complete: calls=%d prompt_tokens=%d completion_tokens=%d cost_usd=%.6f",
-                self.stats.calls,
-                self.stats.prompt_tokens,
-                self.stats.completion_tokens,
-                self.stats.cost_usd,
-            )
+        cost: float = cost_for_chat_completion(response)
+        with self._stats_lock:
+            self.stats.calls += 1
+            self.stats.prompt_tokens += usage["prompt_tokens"]
+            self.stats.completion_tokens += usage["completion_tokens"]
+            self.stats.cost_usd += cost
+            if self.debug:
+                logger.debug(
+                    "LLMClient.complete: calls=%d prompt_tokens=%d completion_tokens=%d cost_usd=%.6f",
+                    self.stats.calls,
+                    self.stats.prompt_tokens,
+                    self.stats.completion_tokens,
+                    self.stats.cost_usd,
+                )
 
         # content can be None, e.g. when the token budget runs out first.
         content: str | None = response["choices"][0]["message"]["content"]
@@ -85,7 +90,8 @@ class LLMClient:
 
     def reset_stats(self) -> None:
         """Start counting from zero, e.g. before each benchmark query."""
-        self.stats = LLMStats()
+        with self._stats_lock:
+            self.stats = LLMStats()
 
     def _reasoning_effort(self, messages: list[Message]) -> str:
         """Compute effort from the number of text characters; images are not counted."""

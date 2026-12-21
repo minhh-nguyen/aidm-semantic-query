@@ -132,7 +132,10 @@ def execute_and_cache_request(request: dict, url: str) -> dict:
             return cached_pair["response"]
 
     http_response = requests.post(
-        url=url, json=request, headers={"Content-Type": "application/json"}
+        url=url,
+        json=request,
+        headers={"Content-Type": "application/json"},
+        timeout=60,  # Minh: I add this to handle error
     )
 
     if http_response.status_code != 200:

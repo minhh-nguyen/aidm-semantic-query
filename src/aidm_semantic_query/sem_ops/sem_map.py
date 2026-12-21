@@ -24,7 +24,10 @@ def sem_map(
     columns: list[str] = parse_columns(instruction, df)
     # Read the ":image" markers before COLUMN_PATTERN.sub strips them.
     image_columns: frozenset[str] = frozenset(IMAGE_COLUMN_PATTERN.findall(instruction))
-    map_command: str = COLUMN_PATTERN.sub(lambda match: match[1], instruction)
+    # Image placeholders vanish from the command: their column name must not reach the prompt.
+    map_command: str = COLUMN_PATTERN.sub(
+        lambda match: "" if match[1] in image_columns else match[1], instruction
+    )
     # An output column with the name of an input column replaces it.
     kept: pd.DataFrame = df.drop(columns=list(output_columns), errors="ignore")
     if len(df) == 0:

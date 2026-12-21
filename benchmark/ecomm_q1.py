@@ -7,14 +7,18 @@ BigQuery original (SemBench/files/ecomm/queries/dialects/bigquery/q1.sql):
         styles_details.productDescriptors.description.value));
 """
 
-import time
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import pandas as pd
+from aidm_semantic_query.benchmark import (
+    QueryBenchmark,
+    connect_with_tables,
+    precision_recall,
+)
 
-from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_logging
+from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemFilter, TableScan
 
@@ -55,12 +59,11 @@ def stratified_sample(products: pd.DataFrame) -> pd.DataFrame:
 
 def run_q1(products: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Plan: TableScan -> SemFilter -> Project(id)."""
-    connection: duckdb.DuckDBPyConnection = duckdb.connect()
     # Register only the columns the engine needs, with a plain-text description.
     table: pd.DataFrame = products[["id", "productDisplayName"]].assign(
         description=products["productDescriptors"].map(description_of)
     )
-    connection.register("styles", table)
+    connection: duckdb.DuckDBPyConnection = connect_with_tables({"styles": table})
     scan = TableScan(
         connection=connection,
         table="styles",
@@ -92,38 +95,43 @@ def evaluate(
     """Precision, recall and F1 of the returned ids against q1's ground truth."""
     gold_ids: set[int] = set(products.loc[gold_mask(products), "id"])
     returned_ids: set[int] = set(result["id"])
-    correct: int = len(returned_ids & gold_ids)
-    precision: float = correct / len(returned_ids) if returned_ids else 0.0
-    recall: float = correct / len(gold_ids) if gold_ids else 0.0
+    precision, recall = precision_recall(returned_ids, gold_ids)
     return precision, recall, f1_score(precision, recall)
 
 
-def main() -> None:
-    config: Config = load_config()
-    setup_logging(config)
-    client: LLMClient = LLMClient(config)
-    products: pd.DataFrame = stratified_sample(
-        pd.read_parquet(
-            STYLES_DETAILS_PARQUET,
-            columns=[
-                "id",
-                "brandName",
-                "articleType",
-                "productDisplayName",
-                "productDescriptors",
-            ],
+PARQUET_COLUMNS: list[str] = [
+    "id",
+    "brandName",
+    "articleType",
+    "productDisplayName",
+    "productDescriptors",
+]
+
+
+class EcommQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float, float]]):
+    def load_data(self) -> pd.DataFrame:
+        return stratified_sample(
+            pd.read_parquet(STYLES_DETAILS_PARQUET, columns=PARQUET_COLUMNS)
         )
-    )
 
-    start: float = time.perf_counter()
-    result: pd.DataFrame = run_q1(products, client)
-    elapsed_s: float = time.perf_counter() - start
+    def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+        return run_q1(data, client)
 
-    precision, recall, f1 = evaluate(result, products)
-    print(result)
-    print(f"sample: gold rows + {NUM_NEGATIVES} random negatives (seed {SEED})")
-    print(f"precision={precision:.2f} recall={recall:.2f} f1={f1:.2f}")
-    print(f"time={elapsed_s:.1f}s {client.stats}")
+    def evaluate(
+        self, result: pd.DataFrame, data: pd.DataFrame
+    ) -> tuple[float, float, float]:
+        return evaluate(result, data)
+
+    def format_metrics(self, metrics: tuple[float, float, float]) -> str:
+        precision, recall, f1 = metrics
+        return (
+            f"sample: gold rows + {NUM_NEGATIVES} random negatives (seed {SEED})\n"
+            f"precision={precision:.2f} recall={recall:.2f} f1={f1:.2f}"
+        )
+
+
+def main() -> None:
+    EcommQ1Benchmark().run()
 
 
 if __name__ == "__main__":

@@ -6,16 +6,17 @@ BigQuery original (SemBench/files/movie/query/bigquery/Q1.sql):
     LIMIT 5;
 """
 
-import time
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
-from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_logging
+from aidm_semantic_query.benchmark import QueryBenchmark, connect_with_tables
+from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Limit, Project, SemFilter, TableScan
 
+REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
 #: Small sample while developing: one LLM request per row costs real budget.
 SAMPLE_ROWS: int = 20
 LIMIT: int = 5
@@ -23,8 +24,7 @@ LIMIT: int = 5
 
 def run_q1(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     """Semantic part in Python, relational part (projection + LIMIT) in DuckDB."""
-    connection: duckdb.DuckDBPyConnection = duckdb.connect()
-    connection.register("reviews", reviews)
+    connection: duckdb.DuckDBPyConnection = connect_with_tables({"reviews": reviews})
     scan = TableScan(
         connection=connection, table="reviews", columns=("reviewId", "reviewText")
     )
@@ -54,22 +54,25 @@ def evaluate(result: pd.DataFrame, reviews: pd.DataFrame) -> tuple[float, float]
     return precision, recall
 
 
+class MovieQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
+    def load_data(self) -> pd.DataFrame:
+        return pd.read_csv(REVIEWS_CSV).head(SAMPLE_ROWS)
+
+    def run_plan(self, data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
+        return run_q1(data, client)
+
+    def evaluate(
+        self, result: pd.DataFrame, data: pd.DataFrame
+    ) -> tuple[float, float]:
+        return evaluate(result, data)
+
+    def format_metrics(self, metrics: tuple[float, float]) -> str:
+        precision, recall = metrics
+        return f"precision={precision:.2f} recall={recall:.2f}"
+
+
 def main() -> None:
-    config: Config = load_config()
-    setup_logging(config)
-    client: LLMClient = LLMClient(config)
-
-    REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
-    reviews: pd.DataFrame = pd.read_csv(REVIEWS_CSV).head(SAMPLE_ROWS)
-
-    start: float = time.perf_counter()
-    result: pd.DataFrame = run_q1(reviews, client)
-    elapsed_s: float = time.perf_counter() - start
-
-    precision, recall = evaluate(result, reviews)
-    print(result)
-    print(f"precision={precision:.2f} recall={recall:.2f}")
-    print(f"time={elapsed_s:.1f}s {client.stats}")
+    MovieQ1Benchmark().run()
 
 
 if __name__ == "__main__":

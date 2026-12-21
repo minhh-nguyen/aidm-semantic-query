@@ -81,7 +81,9 @@ def test_early_stop_limit(client: FakeClient) -> None:
     limit: Limit = Limit(num_rows=limit_rows, child=projected)
     result: pd.DataFrame = pd.DataFrame(data=limit, columns=["id"])
     assert len(result) == limit_rows
-    assert client.stats.calls == limit_rows
+    # SemFilter judges a whole batch of up to 20 rows in parallel, so LIMIT
+    # stops at batch granularity: calls can exceed the limit (here: one batch).
+    assert client.stats.calls <= 20
 
 
 def test_only_named_columns_reach_the_model(client: FakeClient) -> None:
