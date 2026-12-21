@@ -20,7 +20,6 @@ from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT, Config
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Project, SemFilter, TableScan
-from tests.client.fake_client import FakeClient
 
 DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
 AP_WARRIOR = DATA / "ap_warrior.csv"
@@ -103,10 +102,6 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 class MmqaQ2aBenchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
     # Prints only the client stats, without the time, as the script always did.
     show_time = False
-
-    def make_client(self, config: Config) -> LLMClient:
-        # A fake client until the real run is approved: no API call, no budget.
-        return FakeClient()
 
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(AP_WARRIOR)

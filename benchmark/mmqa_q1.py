@@ -83,8 +83,6 @@ def evaluate(result: pd.DataFrame) -> tuple[float, float]:
 
 
 class MmqaQ1Benchmark(QueryBenchmark[pd.DataFrame, tuple[float, float]]):
-    # This script has always printed only the client stats, without the time.
-    show_time = False
 
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(BEN_PIAZZA_TEXT_DATA)
