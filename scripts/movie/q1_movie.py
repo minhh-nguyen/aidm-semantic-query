@@ -16,13 +16,9 @@ from aidm_semantic_query.config import PROJECT_ROOT, Config, load_config, setup_
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.plan.node import Limit, Project, SemFilter, TableScan
 
-REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
 #: Small sample while developing: one LLM request per row costs real budget.
 SAMPLE_ROWS: int = 20
 LIMIT: int = 5
-INSTRUCTION: str = (
-    "Determine if the following movie review is clearly positive. Review: {reviewText}"
-)
 
 
 def run_q1(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
@@ -32,7 +28,12 @@ def run_q1(reviews: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     scan = TableScan(
         connection=connection, table="reviews", columns=("reviewId", "reviewText")
     )
-    filtered = SemFilter(instruction=INSTRUCTION, child=scan, client=client)
+
+    filter_instruction: str = (
+        "Determine if the following movie review is clearly positive."
+        + " Review: {reviewText}"
+    )
+    filtered = SemFilter(instruction=filter_instruction, child=scan, client=client)
     projected = Project(columns=("reviewId",), child=filtered)
     limited = Limit(num_rows=5, child=projected)
 
@@ -57,6 +58,8 @@ def main() -> None:
     config: Config = load_config()
     setup_logging(config)
     client: LLMClient = LLMClient(config)
+
+    REVIEWS_CSV: Path = PROJECT_ROOT / "SemBench/files/movie/data/sf_2000/Reviews.csv"
     reviews: pd.DataFrame = pd.read_csv(REVIEWS_CSV).head(SAMPLE_ROWS)
 
     start: float = time.perf_counter()

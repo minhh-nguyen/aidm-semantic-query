@@ -35,7 +35,6 @@ class MissingUserError(RuntimeError):
 
 def get_aidm_user() -> str:
     """Return the ``AIDM_USER`` secret key, or raise a helpful error if missing."""
-    print(os.environ)
     user = os.environ.get("AIDM_USER")
     if not user:
         raise MissingUserError(

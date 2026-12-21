@@ -10,6 +10,28 @@ The repository is currently a **skeleton**: the package, the API plumbing, and
 the module layout exist, but the operators, planner, and SQL front end are still
 stubs. See [Current status](#current-status).
 
+## Goal
+
+Implement SQL operators which support SQL and DuckDB engine
+
+```sql
+SELECT City AS city, StationID AS stationID
+FROM animals_dataset.image_data_mm
+WHERE AI.IF(('Does this image contain a zebra?', image))
+GROUP BY City, StationID
+ORDER BY COUNT(*) DESC
+LIMIT 1;
+```
+
+```python
+engine.sql("""
+    SELECT COUNT(*) AS positive_review_cnt
+    FROM movie.reviews AS r
+    WHERE r.id = 'taken_3'
+      AND AI.IF(('The movie review is clearly positive: ', r.reviewText))
+""")
+```
+
 ## Current status
 
 | Area                                | State                                                  |
