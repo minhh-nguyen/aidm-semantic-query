@@ -7,7 +7,7 @@ Volcano model: Scan -> Filter -> Project -> Limit
 """
 
 import itertools
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -155,3 +155,38 @@ class Count:
     def __iter__(self) -> Iterator[Row]:
         total: int = sum(1 for _ in self.child)
         yield {self.output_column: total}
+
+
+@dataclass
+class GroupBy:
+    """Group rows by ``group_columns`` and yield one row per group with its row count."""
+
+    group_columns: tuple[str, ...]
+    child: Node
+    row_count_column: str = "row_count"
+
+    def __iter__(self) -> Iterator[Row]:
+        # Blocking operator: every child row must be read before the first group is known.
+        row_count_per_group: Counter[tuple[Any, ...]] = Counter(
+            tuple(row[column] for column in self.group_columns) for row in self.child
+        )
+        for group_values, row_count in row_count_per_group.items():
+            group_row: Row = dict(zip(self.group_columns, group_values, strict=True))
+            yield {**group_row, self.row_count_column: row_count}
+
+
+@dataclass
+class OrderBy:
+    """Sort all rows of the child by the value of ``sort_column``."""
+
+    sort_column: str
+    child: Node
+    descending: bool = False
+
+    def __iter__(self) -> Iterator[Row]:
+        # Blocking operator, and sorted() is stable: rows with equal values keep their order.
+        yield from sorted(
+            self.child,
+            key=lambda row: row[self.sort_column],
+            reverse=self.descending,
+        )
