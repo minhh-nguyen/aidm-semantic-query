@@ -10,6 +10,34 @@ from aidm_semantic_query.llm.client import LLMClient, Message
 
 #: Column references in an instruction, e.g. "{reviewText}".
 COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\{(\w+)\}")
+#: A whole answer wrapped in a Markdown code fence, with or without "json".
+CODE_FENCE_PATTERN: re.Pattern[str] = re.compile(
+    r"```(?:json)?\s*(.*?)\s*```", re.DOTALL
+)
+
+import base64
+import mimetypes
+from pathlib import Path
+
+IMAGE_SUFFIXES: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp"})
+
+
+def is_image_path(value: object) -> bool:
+    """True if ``value`` is the path of an existing image file."""
+    if not isinstance(value, str):
+        return False
+    path: Path = Path(value)
+    return path.suffix.lower() in IMAGE_SUFFIXES and path.is_file()
+
+
+def image_part(path: Path) -> dict[str, Any]:
+    """Encode an image file as an ``image_url`` content part."""
+    mime_type: str | None = mimetypes.guess_type(path.name)[0]
+    data: str = base64.b64encode(path.read_bytes()).decode("ascii")
+    return {
+        "type": "image_url",
+        "image_url": {"url": f"data:{mime_type};base64,{data}"},
+    }
 
 
 def parse_columns(instruction: str, df: pd.DataFrame) -> list[str]:
@@ -31,13 +59,22 @@ def parse_columns(instruction: str, df: pd.DataFrame) -> list[str]:
 def build_messages(
     row: dict[Hashable, Any], columns: list[str], claim: str, system_prompt: str
 ) -> list[Message]:
-    """Build the chat messages for one row: shared instructions, then context and claim."""
-    # Only the named columns are sent; other columns (e.g. scoreSentiment, the
-    # benchmark label) would leak the answer to the model.
-    context: str = "".join(f"[{column}]: «{row[column]}»\n" for column in columns)
+    """Build the chat messages for one row; image columns are attached as images."""
+    context: str = ""
+    images: list[dict[str, Any]] = []
+    for column in columns:
+        if is_image_path(row[column]):
+            images.append(image_part(Path(row[column])))
+            context += f"[{column}]: (attached image {len(images)})\n"
+        else:
+            context += f"[{column}]: «{row[column]}»\n"
+    text: str = f"Context:\n{context}\nClaim: {claim}"
+    content: str | list[dict[str, Any]] = (
+        [{"type": "text", "text": text}, *images] if images else text
+    )
     return [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": f"Context:\n{context}\nClaim: {claim}"},
+        {"role": "user", "content": content},
     ]
 
 
@@ -52,10 +89,16 @@ logger: logging.Logger = logging.getLogger(__name__)
 MAX_RETRIES: int = 5
 
 
+def strip_code_fence(answer: str) -> str:
+    """Return the text inside a Markdown code fence, or the answer unchanged."""
+    match: re.Match[str] | None = CODE_FENCE_PATTERN.fullmatch(answer.strip())
+    return match.group(1) if match else answer
+
+
 def parse_json_object(answer: str, keys: list[str]) -> dict[str, Any] | None:
     """Return the requested keys of a JSON answer, or None if it is unusable."""
     try:
-        parsed: object = json.loads(answer)
+        parsed: object = json.loads(strip_code_fence(answer))
     except json.JSONDecodeError:
         return None
     if not isinstance(parsed, dict) or not all(key in parsed for key in keys):

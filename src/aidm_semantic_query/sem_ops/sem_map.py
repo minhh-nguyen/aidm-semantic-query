@@ -4,6 +4,7 @@ import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient, Message
 from aidm_semantic_query.sem_ops.common import (
+    COLUMN_PATTERN,
     build_messages,
     complete_json,
     parse_columns,
@@ -20,7 +21,11 @@ def sem_map(
     The answer for each row is stored in ``output_column``.
     """
     columns: list[str] = parse_columns(instruction, df)
-    map_command: str = instruction.format(**{column: column for column in columns})
+    map_command: str = COLUMN_PATTERN.sub(lambda match: match[1], instruction)
+    # An output column with the name of an input column replaces it.
+    kept: pd.DataFrame = df.drop(columns=list(output_columns), errors="ignore")
+    if len(df) == 0:
+        return pd.DataFrame(columns=[*kept.columns, *output_columns])
 
     system_prompt: str = (
         "You will be given some context and a map command. "
@@ -37,4 +42,4 @@ def sem_map(
         )
         results.append(complete_json(client, messages, keys))
 
-    return pd.concat([df.reset_index(drop=True), pd.DataFrame(results)], axis=1)
+    return pd.concat([kept.reset_index(drop=True), pd.DataFrame(results)], axis=1)
