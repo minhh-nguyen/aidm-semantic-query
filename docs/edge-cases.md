@@ -59,8 +59,9 @@ Each row: situation → behavior → evidence. Evidence labels:
 | Situation                                                                                    | Behavior                                                                                                   | Evidence                                                                                                     |
 | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `sem_filter`: returns `True`, `true.`, ` TRUE\n`                                             | Treated as True                                                                                            | [code] `parse_bool_answer`                                                                                   |
-| `sem_filter`: returns `False`, `not true`, junk text, an empty string, or `content = None`   | Treated as False, **no retry, no log**                                                                     | [code]                                                                                                       |
-| `sem_filter`: returns `truelove` or a sentence that starts with "true" but is not the answer | Treated as True (only the prefix is checked)                                                               | [code]                                                                                                       |
+| `sem_filter`: returns `False` (clean) | Row dropped, no log | [code] `complete_bool` |
+| `sem_filter`: returns `not true`, junk text, an empty string, or `content = None` | Asked again like `sem_map` (at most 5 retries, 6 calls); after that the row is dropped with a warning log | [code] `complete_bool` |
+| `sem_filter`: returns `truelove` or a sentence that starts with "true" | Asked again (only the whole answer `true` / `false` is accepted) | [code] `parse_bool_answer` |
 | `sem_map`: valid JSON with all keys                                                          | Used immediately                                                                                           | [test] `test_map`                                                                                            |
 | `sem_map`: JSON wrapped in ` ```json `                                                       | Fence stripped, then parsed                                                                                | [test] `test_sem_map_accepts_fenced_json`                                                                    |
 | `sem_map`: broken JSON, missing keys, or not an object                                       | Asks again, with the bad answer and a format reminder attached; at most 5 retries (6 calls)                | [test] `test_retry_appends_bad_answer_and_format_correction`, `test_good_answer_on_retry_is_returned`        |
@@ -119,7 +120,7 @@ Each row: situation → behavior → evidence. Evidence labels:
 
 ## 7. Known gaps, not handled yet
 
-1. `sem_filter` does not retry and silently turns a badly formatted answer into False (no log).
+1. `sem_filter` treats a badly formatted answer as unclear: it retries, then drops the row with a warning log (it no longer returns False silently).
 2. An unmarked column pointing to a nonexistent image is sent as text.
 3. `check_image_columns` does not attach a row number to `TypeError`.
 4. The window of 20 requests makes a small `LIMIT` still cost about 20 calls.

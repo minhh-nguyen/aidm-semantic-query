@@ -86,9 +86,8 @@ Published SemBench numbers show the same bias: relative error 0.57 for gemini-2.
 4. **`Join`, `sem_join` and `sem_score` are not implemented.** Currently joins are done with DuckDB views in each benchmark script. `node.Join` is only a commented-out stub.
 5. **`Limit` on top of `SemFilter` can exceed its limit**: the sliding window has already sent up to 20 requests before the first row is returned, so `LIMIT 5` can cost up to ~20 calls. The test only checks `calls <= 20`. This is a trade-off between speed and early stopping; it needs to go into the optimization section for the defense.
 6. **`SemMap` is still sequential** (one row at a time); only `SemFilter` is parallel.
-7. **`sem_filter` does not retry** and treats every answer that does not start with `true` as False, even when the model answers in the wrong format (no log).
-8. **The 960 px threshold is a constant** (`IMAGE_MAX_SIDE`), not yet a per-query parameter.
-9. **Cache**: changing the image encoding (downscale + JPEG) and changing the `_reasoning_effort` formula changed the keys of many requests, so the old cache no longer matches. The impact has not been measured.
+7. **The 960 px threshold is a constant** (`IMAGE_MAX_SIDE`), not yet a per-query parameter.
+8. **Cache**: changing the image encoding (downscale + JPEG) and changing the `_reasoning_effort` formula changed the keys of many requests, so the old cache no longer matches. The impact has not been measured.
 
 ## 5. Suggested next steps
 

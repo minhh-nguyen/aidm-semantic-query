@@ -70,7 +70,8 @@ Columns are mentioned in curly braces:
 ### `sem_filter(df, instruction, client)`
 
 - For each row: sends the system prompt "Answer with exactly one word: True or False" together with the context and the claim.
-- `parse_bool_answer`: takes the answer, `strip().lower()`, true if it starts with `true`. Everything else is False.
+- `parse_bool_answer`: takes the answer, `strip().lower()`, drops a trailing period. Returns True for `true`, False for `false`, and None for anything else.
+- `complete_bool`: a None answer is sent back with the reminder "Answer with exactly one word: True or False." and retried, at most `1 + MAX_RETRIES` = 6 calls. After that the row is dropped and a warning is logged.
 - Returns the rows whose result is True.
 
 ### `sem_map(df, instruction, client, output_columns)`

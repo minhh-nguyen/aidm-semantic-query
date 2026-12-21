@@ -166,15 +166,21 @@ def build_messages(
     ]
 
 
-def parse_bool_answer(answer: str) -> bool:
-    """Map the model's answer to a bool; anything not starting with 'true' is False."""
-    # Accepts "True", "true.", " TRUE\n"; rejects "False", "not true", and
-    # unparseable answers, which count as False (the row is dropped).
-    return answer.strip().lower().startswith("true")
-
-
 logger: logging.Logger = logging.getLogger(__name__)
 MAX_RETRIES: int = 5  # when a query failed, I retry it recursively (max 5 times)
+#: Sent back to the model when its answer is not exactly True or False.
+BOOL_FORMAT_REMINDER: str = "Answer with exactly one word: True or False."
+
+
+def parse_bool_answer(answer: str) -> bool | None:
+    """Return the verdict for a clean "True" or "False" answer, or None for anything else."""
+    # Accepts "True", "true.", " TRUE\n"; "not true" and prose are None, not False.
+    word: str = answer.strip().lower().rstrip(".")
+    if word == "true":
+        return True
+    if word == "false":
+        return False
+    return None
 
 
 def strip_code_fence(answer: str) -> str:
@@ -213,3 +219,20 @@ def complete_json(
             },
         ]
     return dict.fromkeys(keys)
+
+
+def complete_bool(client: LLMClient, messages: list[Message]) -> bool:
+    """Ask for True or False; retry a malformed answer, then drop the row (False) with a warning."""
+    conversation: list[Message] = list(messages)
+    for attempt in range(1 + MAX_RETRIES):
+        answer: str = client.complete(conversation).strip()
+        verdict: bool | None = parse_bool_answer(answer)
+        if verdict is not None:
+            return verdict
+        logger.warning("Unusable filter answer (attempt %d): %r", attempt + 1, answer)
+        conversation += [
+            {"role": "assistant", "content": answer},
+            {"role": "user", "content": BOOL_FORMAT_REMINDER},
+        ]
+    logger.warning("No usable filter answer after %d attempts; row dropped", 1 + MAX_RETRIES)
+    return False

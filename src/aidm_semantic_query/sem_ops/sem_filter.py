@@ -13,7 +13,7 @@ from aidm_semantic_query.sem_ops.common import (
     COLUMN_PATTERN,
     IMAGE_COLUMN_PATTERN,
     build_messages,
-    parse_bool_answer,
+    complete_bool,
     parse_columns,
 )
 
@@ -41,7 +41,6 @@ def sem_filter(df: pd.DataFrame, instruction: str, client: LLMClient) -> pd.Data
         messages: list[Message] = build_messages(
             row, columns, claim, FILTER_PROMPT, image_columns=image_columns
         )
-        answer: str = client.complete(messages)
-        mask.append(parse_bool_answer(answer))
+        mask.append(complete_bool(client, messages))
 
     return df.loc[mask]
