@@ -88,8 +88,14 @@ class LLMClient:
         self.stats = LLMStats()
 
     def _reasoning_effort(self, messages: list[Message]) -> str:
-        "Compute effort based on messages length and characters"
-        total_characters = sum(len(message.content) for message in messages)
+        """Compute effort from the number of text characters; images are not counted."""
+        total_characters: int = 0
+        for message in messages:
+            content: str | list[dict[str, Any]] = message["content"]
+            if isinstance(content, str):
+                total_characters += len(content)
+            else:
+                total_characters += sum(len(part.get("text", "")) for part in content)
         if total_characters < 100:
             return EFFORT.NONE.value
         elif total_characters < 1000:

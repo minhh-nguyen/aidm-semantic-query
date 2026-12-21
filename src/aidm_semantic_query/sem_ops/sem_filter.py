@@ -10,6 +10,7 @@ import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient, Message
 from aidm_semantic_query.sem_ops.common import (
+    COLUMN_PATTERN,
     build_messages,
     parse_bool_answer,
     parse_columns,
@@ -26,7 +27,9 @@ FILTER_PROMPT: str = (
 def sem_filter(df: pd.DataFrame, instruction: str, client: LLMClient) -> pd.DataFrame:
     """Return the rows of ``df`` for which ``instruction`` holds."""
     columns: list[str] = parse_columns(instruction, df)
-    claim: str = instruction.format(**{column: column for column in columns})
+    # Not str.format: it treats every {} as a placeholder, so a literal example such
+    # as {"stars": 5} raises KeyError. Only {column_name} is replaced here.
+    claim: str = COLUMN_PATTERN.sub(lambda match: match[1], instruction)
     mask: list[bool] = []
     for row in df.to_dict(orient="records"):
         messages: list[Message] = build_messages(row, columns, claim, FILTER_PROMPT)
