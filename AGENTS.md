@@ -157,6 +157,22 @@ From `part-2-instructions.pdf`:
   recommended**; a custom query language is explicitly not recommended, because
   held-out queries must be executable with little manual effort during the
   testat.
+  - The lecture slide "Easier Option: Python API (highly recommended)" (source
+    [Liu 2025], Palimpzest) shows the target shape: build a dataset, chain
+    semantic operators, pick a policy, execute:
+
+    ```python
+    emails = pz.Dataset(source="enron-emails", schema=Email)
+    emails = emails.filter("The email is not quoting from a news article ...")
+    emails = emails.filter("The email refers to a fraudulent scheme ...")
+    policy = pz.MinimizeCostAtFixedQuality(min_quality=0.8)   # user-set policy
+    results = pz.Execute(emails, policy=policy)
+    ```
+
+  - So the engine's primary, user-facing interface is a chainable Python API
+    (dataset -> `.filter()` / `.map()` / `.join()` -> execute), with an optional
+    cost/quality policy. Any SQL (`AI.IF`) frontend is secondary and must sit on
+    top of the same plan nodes, not replace them.
 
 The four testat scenarios are **Movie**, **Animals/Wildlife**, **MMQA**, and
 **E-Commerce**. SemBench also ships **Cars** and **Medical** scenarios, but the
