@@ -19,7 +19,7 @@ import pandas as pd
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Project, SemFilter, TableScan
+from aidm_semantic_query.plan.node import Join, Project, SemFilter, TableScan
 
 DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
 AP_WARRIOR = DATA / "ap_warrior.csv"
@@ -42,45 +42,23 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     connection.register("images", images_blob)  # blob from images
     connection.register("ap_warrior", data)  # ap_warrior.csv
 
-    connection.execute(
-        """
-        CREATE VIEW v_track AS
-        SELECT DISTINCT track FROM ap_warrior;
-
-        CREATE VIEW q2a AS
-        SELECT v.track, i.uri
-        FROM v_track v, images i
-        """
-    )
-
-    scan = TableScan(
+    track_scan = TableScan(
         connection=connection,
-        table="q2a",
-        columns=("Track", "uri"),
+        table="ap_warrior",
+        columns=("ID", "Track"),
     )
+    images_scan = TableScan(connection=connection, table="images", columns=("uri",))
 
-    # send the data from {<column>} to the model
-    filter_instruction: str = (
-        "You will be provided with a horse racetrack name and an image. "
-        + "Determine if the image shows the logo of the racetrack. "
-        + "Racetrack: {Track} Image: {uri:image}"
-    )
-
-    mapped = SemFilter(
-        instruction=filter_instruction,
-        child=scan,
+    joined: Join = Join(
+        instruction="Which racetrack does the logo in this image belong to? {uri:image}",
+        classified_child=images_scan,
+        label_child=track_scan,
+        label_column="Track",
         client=client,
     )
-    projected = Project(columns=("Track", "uri"), child=mapped)
-    matches = pd.DataFrame(data=projected, columns=["Track", "uri"])
-    connection.register("matches", matches)
-    return connection.execute(
-        """
-        SELECT a.ID, a.Track, m.uri
-        FROM ap_warrior a
-        JOIN matches m ON m.Track = a.Track
-        """
-    ).df()
+
+    projected = Project(columns=("ID", "uri"), child=joined)
+    return pd.DataFrame(data=projected, columns=["ID", "uri"])
 
 
 def evaluate(result: pd.DataFrame) -> tuple[float, float]:
