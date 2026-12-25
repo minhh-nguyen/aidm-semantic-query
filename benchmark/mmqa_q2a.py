@@ -50,7 +50,13 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     images_scan = TableScan(connection=connection, table="images", columns=("uri",))
 
     joined: Join = Join(
-        instruction="Which racetrack does the logo in this image belong to? {uri:image}",
+        # "none" is the default: asking which racetrack a logo belongs to made the model
+        # label images that are no logo at all.
+        instruction=(
+            "Most images are not logos of any listed racetrack. Answer a label only if "
+            "the image clearly shows that racetrack's name or emblem, otherwise none. "
+            "{uri:image}"
+        ),
         classified_child=images_scan,
         label_child=track_scan,
         label_column="Track",
