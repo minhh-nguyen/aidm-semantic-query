@@ -6,6 +6,8 @@ One request per row. The labels come from the other table of JOIN operator
 """
 
 import json
+from collections.abc import Hashable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pandas as pd
@@ -29,6 +31,7 @@ def match_label(answer_label: object, labels: list[str]) -> str | None:
     for label in labels:
         if label.strip().casefold() == answer_label.strip().casefold():
             return label
+    return None
 
 
 def sem_classify(
@@ -51,13 +54,19 @@ def sem_classify(
         f'or "{NO_LABEL}" if no label fits.'
     )
 
-    predicted_labels: list[str | None] = []
-    for row in df.to_dict(orient="records"):
+    def classify_row(row: dict[Hashable, Any]) -> str | None:
+        """Send one request for one row and return the matched label."""
         messages: list[Message] = build_messages(
             row, columns, claim, system_prompt, image_columns=image_columns
         )
         answer: dict[str, Any] = complete_json(client, messages, ["label"])
-        predicted_labels.append(match_label(answer["label"], labels))
+        return match_label(answer["label"], labels)
+
+    # The proxy allows 20 concurrent requests; map() returns results in row order.
+    with ThreadPoolExecutor(max_workers=20) as executor:
+        predicted_labels: list[str | None] = list(
+            executor.map(classify_row, df.to_dict(orient="records"))
+        )
 
     # dtype=object keeps None; a plain list would turn it into NaN.
     label_column: pd.Series = pd.Series(predicted_labels, index=df.index, dtype=object)

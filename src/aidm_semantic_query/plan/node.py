@@ -7,7 +7,7 @@ Volcano model: Scan -> Filter -> Project -> Limit
 """
 
 import itertools
-from collections import Counter, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -17,6 +17,7 @@ import duckdb
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
+from aidm_semantic_query.sem_ops.sem_classify import sem_classify
 from aidm_semantic_query.sem_ops.sem_filter import sem_filter
 from aidm_semantic_query.sem_ops.sem_map import sem_map
 
@@ -97,29 +98,33 @@ class SemMap:
 
 @dataclass
 class Join:
-    """TODO: implement semantic join, current: basic"""
+    instruction: str  # e.g., "Which racetrack? {uri:image}"
+    classified_child: Node
+    label_child: Node
+    label_column: str  # e.g., "Track"
+    client: LLMClient
 
-    # instruction: str
-    # left_child: Node
-    # right_child: Node
-    # key: str
-    # join_type: JoinType
-    # columns: tuple[str, ...]
+    def __iter__(self) -> Iterator[Row]:
+        label_rows: list[Row] = list(self.label_child)
+        image_rows: list[Row] = list(self.classified_child)
 
-    # def __iter__(self) -> Iterator[Row]:
-    #     for left_row in self.left_child:
-    #         for right_row in self.right_child:
-    #             if left_row.key == right_row.key:
-    #                 if self.join_type == JoinType.LEFT_JOIN.value:
-    #                     row = left_row
-    #                 elif self.join_type == JoinType.RIGHT_JOIN.value:
-    #                     row = right_row
+        if not label_rows or not image_rows:
+            return  # nothing can match, so spend no request
 
-    #                 kept: pd.DataFrame = sem_filter(
-    #                     pd.DataFrame([row]), self.instruction, self.client
-    #                 )
-    #                 if not kept.empty:
-    #                     yield row
+        # Build side: one pass over label_rows, grouped by label.
+        rows_by_label: dict[str, list[Row]] = defaultdict(list)
+        for label_row in label_rows:
+            rows_by_label[label_row[self.label_column]].append(label_row)
+
+        labels: list[str] = list(rows_by_label)  #  distinct labels, in first-seen order
+
+        df: pd.DataFrame = pd.DataFrame(image_rows)
+        classified: pd.DataFrame = sem_classify(
+            df, self.instruction, labels, self.client
+        )
+        for row in classified.to_dict(orient="records"):
+            for label_row in rows_by_label.get(row["label"], []):
+                yield {**row, **label_row}
 
 
 @dataclass

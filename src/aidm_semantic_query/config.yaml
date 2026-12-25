@@ -5,6 +5,6 @@ model: gpt-6-luna
 
 #ttps://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/#(resource)%20chat.completions%20%3E%20(method)%20create%20%3E%20(params)%200.non_streaming%20%3E%20(param)%20temperature%20%3E%20(schema)
 temperature: 1 #0.0, 0.2 failed (?) even the docs said between 0 and 2 ?h
-max_tokens: 512
+max_tokens: 1024
 cache: true
 debug: false
