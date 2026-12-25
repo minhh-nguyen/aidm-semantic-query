@@ -55,8 +55,6 @@ class QueryBenchmark[Data, Metrics](ABC):
 
     #: Print the plan's result DataFrame before the metrics.
     show_result: bool = True
-    #: Print ``time=...s`` in front of the client stats; some scripts only print the stats.
-    show_time: bool = True
 
     @abstractmethod
     def load_data(self) -> Data:
@@ -107,8 +105,9 @@ class QueryBenchmark[Data, Metrics](ABC):
         self.print_footer(elapsed_s, client)
 
     def print_footer(self, elapsed_s: float, client: LLMClient) -> None:
-        """Print the elapsed time and the client's usage stats."""
-        if self.show_time:
-            print(f"time={elapsed_s:.1f}s {client.stats}")
-        else:
-            print(client.stats)
+        """Print how long the query took (latency) and the client's usage stats.
+
+        Every benchmark prints the time. A run whose answers all come from the
+        API cache reports a time near zero, which is not a speed measurement.
+        """
+        print(f"time={elapsed_s:.1f}s {client.stats}")
