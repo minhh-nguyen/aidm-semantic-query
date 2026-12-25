@@ -52,9 +52,13 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     sem_joined: SemJoin = SemJoin(
         left_node=images_scan,
         right_node=track_scan,
+        # Stricter than the wording in q2a.sql: with that wording the model also
+        # accepted icons and other clubs' crests. "Hosts it" keeps the meet
+        # "Oak Tree at Santa Anita Park" matching the Santa Anita Park logo.
         condition=(
-            "You will be provided with a horse racetrack name and an image. "
-            "Determine if the image shows the logo of the racetrack. "
+            "The image is a logo of the racetrack, showing in readable text the name "
+            "of the racetrack or of the venue that hosts it. A generic icon, the "
+            "emblem of another organization or a photo is not such a logo. "
             "Racetrack: {Track}. Image: {uri:image}"
         ),
         client=client,

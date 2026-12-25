@@ -19,7 +19,7 @@ import pandas as pd
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.sem_ops.sem_classify import sem_classify
 from aidm_semantic_query.sem_ops.sem_filter import COLUMN_PATTERN, sem_filter
-from aidm_semantic_query.sem_ops.sem_join import sem_join
+from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
 from aidm_semantic_query.sem_ops.sem_map import sem_map
 
 Row = dict[str, Any]
@@ -150,30 +150,21 @@ class SemJoin:
     right_node: Node
     condition: str  # "Photo {uri:image} was taken at {Track}"
     client: LLMClient
-    strategy: Literal["auto", "nested", "classify", "embedding"] = "auto"
+    strategy: JoinStrategy = JoinStrategy.AUTO
 
     def __iter__(self) -> Iterator[Row]:
-        if self.strategy not in ("auto", "nested"):
-            raise NotImplementedError(
-                f"strategy {self.strategy!r} is not implemented yet"
-            )
-
         # Blocking node: materialise each side once, so a sub-plan runs a single time.
         left_rows: list[Row] = list(self.left_node)
         right_rows: list[Row] = list(self.right_node)
         if not left_rows or not right_rows:
             return  # nothing can match, so spend no request
 
-        # {**l, **r} would silently overwrite a shared column, so fail loudly instead.
-        shared: set[str] = set(left_rows[0]) & set(right_rows[0])
-        if shared:
-            raise ValueError(f"column names exist in both tables: {sorted(shared)}")
-
         joined_df: pd.DataFrame = sem_join(
             left_df=pd.DataFrame(left_rows),
             right_df=pd.DataFrame(right_rows),
             condition=self.condition,
             client=self.client,
+            strategy=self.strategy,
         )
 
         yield from joined_df.to_dict(orient="records")

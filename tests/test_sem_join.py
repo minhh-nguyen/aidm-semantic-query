@@ -148,7 +148,7 @@ def test_sem_join_rejects_a_column_name_shared_by_both_sides() -> None:
     assert client.stats.calls == 0
 
 
-@pytest.mark.parametrize("strategy", ["classify", "embedding"])
+@pytest.mark.parametrize("strategy", ["embedding"])
 def test_sem_join_rejects_a_strategy_that_is_not_implemented(strategy: str) -> None:
     client: FakeClient = FakeClient()
 
