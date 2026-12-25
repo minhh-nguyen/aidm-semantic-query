@@ -19,7 +19,7 @@ import pandas as pd
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Join, Project, SemFilter, TableScan
+from aidm_semantic_query.plan.node import Join, Project, SemFilter, SemJoin, TableScan
 
 DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
 AP_WARRIOR = DATA / "ap_warrior.csv"
@@ -49,21 +49,32 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     )
     images_scan = TableScan(connection=connection, table="images", columns=("uri",))
 
-    joined: Join = Join(
-        # "none" is the default: asking which racetrack a logo belongs to made the model
-        # label images that are no logo at all.
-        instruction=(
-            "Most images are not logos of any listed racetrack. Answer a label only if "
-            "the image clearly shows that racetrack's name or emblem, otherwise none. "
-            "{uri:image}"
+    # joined: Join = Join(
+    #     # "none" is the default: asking which racetrack a logo belongs to made the model
+    #     # label images that are no logo at all.
+    #     instruction=(
+    #         "Most images are not logos of any listed racetrack. Answer a label only if "
+    #         "the image clearly shows that racetrack's name or emblem, otherwise none. "
+    #         "{uri:image}"
+    #     ),
+    #     classified_child=images_scan,
+    #     label_child=track_scan,
+    #     label_column="Track",
+    #     client=client,
+    # )
+
+    sem_joined: SemJoin = SemJoin(
+        left_node=images_scan,
+        right_node=track_scan,
+        condition=(
+            "You will be provided with a horse racetrack name and an image. "
+            "Determine if the image shows the logo of the racetrack. "
+            "Racetrack: {Track}. Image: {uri:image}"
         ),
-        classified_child=images_scan,
-        label_child=track_scan,
-        label_column="Track",
         client=client,
     )
 
-    projected = Project(columns=("ID", "uri"), child=joined)
+    projected = Project(columns=("ID", "uri"), child=sem_joined)
     return pd.DataFrame(data=projected, columns=["ID", "uri"])
 
 

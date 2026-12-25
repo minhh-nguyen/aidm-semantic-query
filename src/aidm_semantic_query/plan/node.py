@@ -18,7 +18,8 @@ import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.sem_ops.sem_classify import sem_classify
-from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_filter import COLUMN_PATTERN, sem_filter
+from aidm_semantic_query.sem_ops.sem_join import sem_join
 from aidm_semantic_query.sem_ops.sem_map import sem_map
 
 Row = dict[str, Any]
@@ -168,30 +169,14 @@ class SemJoin:
         if shared:
             raise ValueError(f"column names exist in both tables: {sorted(shared)}")
 
-        def keeps(pair: Row) -> bool:
-            """Send one request for one (left, right) pair."""
-            kept: pd.DataFrame = sem_filter(
-                pd.DataFrame([pair]), self.condition, self.client
-            )
-            return not kept.empty
+        joined_df: pd.DataFrame = sem_join(
+            left_df=pd.DataFrame(left_rows),
+            right_df=pd.DataFrame(right_rows),
+            condition=self.condition,
+            client=self.client,
+        )
 
-        # Sliding window: up to `window` requests in flight, pairs yielded in input order.
-        window: int = 20
-        with ThreadPoolExecutor(max_workers=window) as executor:
-            pending: deque[tuple[Row, Future[bool]]] = deque()
-            for left_row in left_rows:
-                for right_row in right_rows:
-                    pair: Row = {**left_row, **right_row}
-                    pending.append((pair, executor.submit(keeps, pair)))
-                    if len(pending) == window:
-                        head_pair, head_verdict = pending.popleft()
-                        if head_verdict.result():
-                            yield head_pair
-
-            while pending:
-                head_pair, head_verdict = pending.popleft()
-                if head_verdict.result():
-                    yield head_pair
+        yield from joined_df.to_dict(orient="records")
 
 
 @dataclass

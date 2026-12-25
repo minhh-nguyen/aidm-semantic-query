@@ -20,6 +20,23 @@ logger: logging.Logger = logging.getLogger(__name__)
 #: One chat message, for example {"role": "user", "content": "Say hi"}.
 Message = dict[str, Any]
 
+import hashlib
+import json
+
+#: One lock per distinct request, so two threads never run the same request at once.
+_request_locks: dict[str, threading.Lock] = {}
+#: Protects ``_request_locks`` itself while a new lock is being added.
+_registry_lock: threading.Lock = threading.Lock()
+
+
+def request_lock(request: dict[str, Any]) -> threading.Lock:
+    """Return the lock shared by every thread that sends this exact request."""
+    key: str = hashlib.sha256(json.dumps(request).encode("utf-8")).hexdigest()
+    with _registry_lock:
+        if key not in _request_locks:
+            _request_locks[key] = threading.Lock()
+        return _request_locks[key]
+
 
 @dataclass
 class LLMStats:
@@ -60,7 +77,8 @@ class LLMClient:
             "max_completion_tokens": self.max_completion_tokens,
         }
         logger.debug("LLMClient.complete: request=%s", request)
-        response: dict[str, Any] = execute_chat_completions_request(request)
+        with request_lock(request):
+            response: dict[str, Any] = execute_chat_completions_request(request)
 
         usage: dict[str, Any] = response["usage"]
         # A cached response still carries its usage, so a rerun reports the

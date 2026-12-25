@@ -3,8 +3,12 @@
 Follows LOTUS: the instruction names columns in braces, for example
 "Is this review clearly positive? Review: {reviewText}". Each row is sent as
 context, the instruction as the claim, and the model answers True or False.
-Basic version: one request per row, sent one after another.
+Use threda pool to send requests parallel
 """
+
+from collections.abc import Hashable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import pandas as pd
 
@@ -36,11 +40,16 @@ def sem_filter(df: pd.DataFrame, instruction: str, client: LLMClient) -> pd.Data
     claim: str = COLUMN_PATTERN.sub(
         lambda match: "" if match[1] in image_columns else match[1], instruction
     )
-    mask: list[bool] = []
-    for row in df.to_dict(orient="records"):
+
+    def build_message_parallel(row: dict[Hashable, Any]) -> bool:
         messages: list[Message] = build_messages(
             row, columns, claim, FILTER_PROMPT, image_columns=image_columns
         )
-        mask.append(complete_bool(client, messages))
+        return complete_bool(client, messages)
+
+    with ThreadPoolExecutor(max_workers=20) as executor:
+        mask: list[bool] = list(
+            executor.map(build_message_parallel, df.to_dict(orient="records"))
+        )
 
     return df.loc[mask]
