@@ -133,10 +133,10 @@ class Join:
         labels: list[str] = list(rows_by_label)  #  distinct labels, in first-seen order
 
         df: pd.DataFrame = pd.DataFrame(image_rows)
-        classified: pd.DataFrame = sem_classify(
+        classified_df: pd.DataFrame = sem_classify(
             df, self.instruction, labels, self.client
         )
-        for row in classified.to_dict(orient="records"):
+        for row in classified_df.to_dict(orient="records"):
             for label_row in rows_by_label.get(row["label"], []):
                 yield {**row, **label_row}
 
