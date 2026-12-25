@@ -6,9 +6,9 @@ that executes [SemBench](https://sembench.github.io/SemBench/) queries with
 LLM-backed semantic operators, then to improve the trade-off between result
 quality, latency, and cost.
 
-The repository is currently a **skeleton**: the package, the API plumbing, and
-the module layout exist, but the operators, planner, and SQL front end are still
-stubs. See [Current status](#current-status).
+All 9 handout queries in `docs/SemBench Queries.pdf` now have runnable plans in
+`benchmark/`. See [Current status](#current-status) and
+[docs/progress.md](docs/progress.md) for measured numbers and open issues.
 
 ## Goal
 
@@ -34,18 +34,18 @@ engine.sql("""
 
 ## Current status
 
-| Area                                | State                                                  |
-| ----------------------------------- | ------------------------------------------------------ |
-| Package + console script            | Works, but `main()` only prints a greeting             |
-| API proxy reference script          | Works; cached requests, 20-worker pool                 |
-| `llm/client.py`                     | Partial `LLMClient`; `send_request()` is a placeholder |
-| `sem_ops/*`                         | Stubs that print "not implemented yet"                 |
-| `plan/*`, `sql/*`, `data/loader.py` | Empty placeholders                                     |
-| `functions/*`                       | Comments only                                          |
-| Tests                               | Collect 0 tests                                        |
+| Area                                                                         | State                                                                                                                                                          |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Package + console script                                                     | Works, but `main()` only prints a greeting                                                                                                                     |
+| API proxy reference script                                                   | Works; cached requests, 20-worker pool                                                                                                                         |
+| `llm/client.py`                                                              | Working `LLMClient` (thread-safe stats, cost tracking, length-based `reasoning_effort`); `cache: false` not supported                                          |
+| `sem_ops/*`                                                                  | `sem_filter`, `sem_map`, `sem_classify` implemented (text + image, retries); `sem_join` and `sem_score` are stubs                                              |
+| `plan/node.py`                                                               | Volcano nodes implemented: `TableScan`, `SemFilter`, `SemMap` (both parallel, window=20), `Join` (classify), `Project`, `Limit`, `Count`, `GroupBy`, `OrderBy` |
+| `benchmark/*`                                                                | All 9 handout queries implemented on `QueryBenchmark` (always prints latency `time=` + `client.stats`)                                                         |
+| `plan/executer.py`, `optimizer.py`, `sql/*`, `data/loader.py`, `functions/*` | Empty placeholders / comments only                                                                                                                             |
+| Tests                                                                        | **123 offline tests pass** (`uv run python -m pytest`, no API calls)                                                                                           |
 
-`pandas` and `duckdb` are **not** dependencies yet; add them to
-`pyproject.toml` when the relational layer is implemented.
+`pandas` and `duckdb` are already installed in `pyproject.toml`.
 
 ## Requirements and setup
 
@@ -205,29 +205,35 @@ is in the submodule; the course query list is on Moodle.
 src/aidm_semantic_query/
     __init__.py              # main(); console-script entrypoint (greeting only)
     main.py                  # python -m aidm_semantic_query.main shim
-    config.py                # AIDM_USER, CACHE_DIR, MissingUserError
+    benchmark.py             # QueryBenchmark base class, precision_recall, relative_error
+    config.py                # AIDM_USER, CACHE_DIR, load_config, setup_logging
+    config.yaml              # model, temperature, max_tokens, cache, debug
+    types.py                 # Model enum, Config dataclass
     data/loader.py           # planned: SemBench files/<scenario>/data -> DuckDB
-    functions/prompts.py     # planned: build messages, image base64 parts
-    functions/tracker.py     # planned: tokens, cost, calls, latency per query
-    llm/client.py            # partial LLMClient; cache/retry/pool planned
-    llm/pricing.py           # planned: cost calculation and limits
-    plan/node.py             # planned: Scan, Filter, SemFilter, SemMap, SemJoin,
-                             #          Join, Aggregate, Sort, Limit, Project
+    functions/prompts.py     # placeholder
+    functions/tracker.py     # placeholder
+    llm/client.py            # LLMClient, LLMStats (thread-safe, cost & token tracking)
+    llm/pricing.py           # pricing re-export / TODO
+    llm/type.py              # EFFORT enum
+    plan/node.py             # TableScan, SemFilter, SemMap, Join, Project, Limit, Count, GroupBy, OrderBy
     plan/executer.py         # planned: plan execution
     plan/optimizer.py        # planned: plan rewrites
-    sem_ops/sem_filter.py    # stub
-    sem_ops/sem_map.py       # stub
-    sem_ops/sem_join.py      # stub
-    sem_ops/sem_score.py     # stub (AI.SCORE / SEM_CLASSIFY)
+    plan/type.py             # JoinType enum
+    sem_ops/common.py        # {col} / {col:image} parsing, downscale/encode, retries
+    sem_ops/sem_filter.py    # implemented (boolean filter with retries)
+    sem_ops/sem_map.py       # implemented (JSON map with retries)
+    sem_ops/sem_classify.py  # implemented (single-label classify, 20 workers)
+    sem_ops/sem_join.py      # stub (general semantic join)
+    sem_ops/sem_score.py     # stub (AI.SCORE)
     sql/parser.py            # planned: SQL front end
     sql/to_plan.py           # planned: SQL -> logical plan
     utils/how_to_use_api_proxy.py  # course reference; do not modify
     utils/text.py            # placeholder
-tests/                       # pytest target; currently a placeholder
-docs/                        # design notes (currently a placeholder)
-benchmark/                   # runnable benchmark queries, one file each (not shipped)
+tests/                       # 123 offline pytest unit tests (FakeClient)
+docs/                        # progress.md, features.md, edge-cases.md, API.md, PDFs
+benchmark/                   # 9 runnable SemBench queries (one file each)
 scripts/                     # runnable-only utilities (not shipped)
-examples/                    # demos and experiments (not shipped)
+examples/                    # saved benchmark runs (RESPONSE.md, bench/p1.md, p2.md)
 SemBench/                    # git submodule; do not edit
 ```
 
@@ -244,9 +250,9 @@ uv run python -m pytest
 ```
 
 Use `python -m pytest` rather than `uv run pytest`: the `.venv/bin/pytest`
-shebang can point at an old checkout path and fail to spawn. `tests/test_smoke.py`
-currently contains only a docstring, so the suite collects zero tests until tests
-are added. If `uv` warns that `VIRTUAL_ENV` points to an old checkout, run
+shebang can point at an old checkout path and fail to spawn. Currently **123
+offline tests** pass across 14 files in `tests/` (using `FakeClient`, no API
+calls). If `uv` warns that `VIRTUAL_ENV` points to an old checkout, run
 `unset VIRTUAL_ENV` or `source .venv/bin/activate`.
 
 ## Optimization directions
