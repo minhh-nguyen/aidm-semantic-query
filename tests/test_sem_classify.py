@@ -28,6 +28,26 @@ class ScriptedClient(FakeClient):
         return self.scripted_answers.pop(0)
 
 
+class AnswerByRowClient(FakeClient):
+    """Fake client that picks the answer by the row value found in the prompt.
+
+    Rows are sent in parallel, so the order of the calls is not fixed.
+    """
+
+    def __init__(self, answer_by_row_value: dict[str, str]) -> None:
+        super().__init__()
+        self.answer_by_row_value: dict[str, str] = answer_by_row_value
+
+    def complete(self, messages: list[Message]) -> str:
+        super().complete(messages)  # still records the request and counts the call
+        user_text: str = messages[1]["content"]
+        return next(
+            answer
+            for row_value, answer in self.answer_by_row_value.items()
+            if row_value in user_text
+        )
+
+
 def one_row_frame() -> pd.DataFrame:
     return pd.DataFrame({"track_name": ["belmont logo"]})
 
@@ -83,9 +103,13 @@ def test_a_real_label_called_none_wins_over_the_no_label_marker() -> None:
 
 
 def test_each_row_gets_its_own_answer_in_row_order() -> None:
-    df: pd.DataFrame = pd.DataFrame({"track_name": ["a", "b", "c"]})
-    client: ScriptedClient = ScriptedClient(
-        ['{"label": "Saratoga"}', '{"label": "none"}', '{"label": "belmont park"}']
+    df: pd.DataFrame = pd.DataFrame({"track_name": ["row_a", "row_b", "row_c"]})
+    client: AnswerByRowClient = AnswerByRowClient(
+        {
+            "row_a": '{"label": "Saratoga"}',
+            "row_b": '{"label": "none"}',
+            "row_c": '{"label": "belmont park"}',
+        }
     )
 
     result: pd.DataFrame = sem_classify(df, INSTRUCTION, TRACK_LABELS, client)

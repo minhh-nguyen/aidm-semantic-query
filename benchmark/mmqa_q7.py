@@ -20,7 +20,7 @@ import pandas as pd
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Project, SemFilter, TableScan
+from aidm_semantic_query.plan.node import Join, Project, SemFilter, TableScan
 from aidm_semantic_query.sem_ops.common import IMAGE_SUFFIXES
 
 DATA: Path = PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100"
@@ -29,7 +29,7 @@ GROUND_TRUTH: Path = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/
 
 
 def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
-    """Plan: SemFilter(Europe) -> DISTINCT airline x images -> SemFilter(logo).
+    """Plan: SemFilter(Europe) -> DISTINCT airlines -> Join(classify each image).
 
     The SQL file has no Europe condition, but the question in q7.json and the
     other SemBench runners do. It also removes rows before the expensive join.
@@ -64,28 +64,25 @@ def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     europe: pd.DataFrame = pd.DataFrame(data=in_europe, columns=["Airlines"])
     connection.register("europe", europe)
     connection.execute(
-        """
-        CREATE VIEW pairs AS
-        SELECT a.Airlines, i.uri
-        FROM (SELECT DISTINCT Airlines FROM europe) a, images i
-        """
+        "CREATE VIEW european_airlines AS SELECT DISTINCT Airlines FROM europe"
     )
 
-    # One call with an image per (airline, image) pair.
-    logos = SemFilter(
-        instruction=(
-            "You will be provided with an airline name and an image. "
-            "Determine if the image shows the logo of the airline. "
-            "Airline: {Airlines}, Image: {uri:image}"
+    # One call per image instead of one call per (airline, image) pair. This assumes
+    # an image shows the logo of at most one airline, which holds for the q7 gold.
+    joined: Join = Join(
+        instruction="Which airline does the logo in this image belong to? {uri:image}",
+        classified_child=TableScan(
+            connection=connection, table="images", columns=("uri",)
         ),
-        child=TableScan(
+        label_child=TableScan(
             connection=connection,
-            table="pairs",
-            columns=("Airlines", "uri"),
+            table="european_airlines",
+            columns=("Airlines",),
         ),
+        label_column="Airlines",
         client=client,
     )
-    projected = Project(columns=("Airlines", "uri"), child=logos)
+    projected: Project = Project(columns=("Airlines", "uri"), child=joined)
     return pd.DataFrame(data=projected, columns=["Airlines", "uri"])
 
 
