@@ -11,7 +11,7 @@ from collections import Counter, defaultdict, deque
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import duckdb
 import pandas as pd
@@ -139,6 +139,59 @@ class Join:
         for row in classified_df.to_dict(orient="records"):
             for label_row in rows_by_label.get(row["label"], []):
                 yield {**row, **label_row}
+
+
+@dataclass
+class SemJoin:
+    """Yield {**l, **r} for every pair (l, r) that satisfies `condition`."""
+
+    left_node: Node  # bảng L (một nhánh của plan)
+    right_node: Node  # bảng R
+    condition: str  # "Photo {uri:image} was taken at {Track}"
+    client: LLMClient
+    strategy: Literal["auto", "nested", "classify", "embedding"] = "auto"
+
+    def __iter__(self) -> Iterator[Row]:
+        if self.strategy not in ("auto", "nested"):
+            raise NotImplementedError(
+                f"strategy {self.strategy!r} is not implemented yet"
+            )
+
+        # Blocking node: materialise each side once, so a sub-plan runs a single time.
+        left_rows: list[Row] = list(self.left_node)
+        right_rows: list[Row] = list(self.right_node)
+        if not left_rows or not right_rows:
+            return  # nothing can match, so spend no request
+
+        # {**l, **r} would silently overwrite a shared column, so fail loudly instead.
+        shared: set[str] = set(left_rows[0]) & set(right_rows[0])
+        if shared:
+            raise ValueError(f"column names exist in both tables: {sorted(shared)}")
+
+        def keeps(pair: Row) -> bool:
+            """Send one request for one (left, right) pair."""
+            kept: pd.DataFrame = sem_filter(
+                pd.DataFrame([pair]), self.condition, self.client
+            )
+            return not kept.empty
+
+        # Sliding window: up to `window` requests in flight, pairs yielded in input order.
+        window: int = 20
+        with ThreadPoolExecutor(max_workers=window) as executor:
+            pending: deque[tuple[Row, Future[bool]]] = deque()
+            for left_row in left_rows:
+                for right_row in right_rows:
+                    pair: Row = {**left_row, **right_row}
+                    pending.append((pair, executor.submit(keeps, pair)))
+                    if len(pending) == window:
+                        head_pair, head_verdict = pending.popleft()
+                        if head_verdict.result():
+                            yield head_pair
+
+            while pending:
+                head_pair, head_verdict = pending.popleft()
+                if head_verdict.result():
+                    yield head_pair
 
 
 @dataclass
