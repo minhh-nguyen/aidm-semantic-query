@@ -20,7 +20,7 @@ import pandas as pd
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Join, Project, SemFilter, TableScan
+from aidm_semantic_query.plan.node import Project, SemFilter, SemJoin, TableScan
 from aidm_semantic_query.sem_ops.common import IMAGE_SUFFIXES
 
 DATA: Path = PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100"
@@ -29,7 +29,7 @@ GROUND_TRUTH: Path = PROJECT_ROOT / "SemBench/files/mmqa/query/natural_language/
 
 
 def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
-    """Plan: SemFilter(Europe) -> DISTINCT airlines -> Join(classify each image).
+    """Plan: SemFilter(Europe) -> DISTINCT airlines -> SemJoin.
 
     The SQL file has no Europe condition, but the question in q7.json and the
     other SemBench runners do. It also removes rows before the expensive join.
@@ -37,7 +37,7 @@ def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     connection: duckdb.DuckDBPyConnection = duckdb.connect()
     connection.register("airport", data)
 
-    images: pd.DataFrame = pd.DataFrame(
+    images_df: pd.DataFrame = pd.DataFrame(
         {
             "uri": [
                 str(path)
@@ -46,10 +46,10 @@ def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
             ]
         }
     )
-    connection.register("images", images)
+    connection.register("images", images_df)
 
     # Text-only filter, one call per row.
-    in_europe = SemFilter(
+    eu_airlines_filtered = SemFilter(
         instruction=(
             "Given destinations '{Destinations}' of {Airlines}, "
             "the airline has flights to Europe."
@@ -61,34 +61,19 @@ def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         ),
         client=client,
     )
-    europe: pd.DataFrame = pd.DataFrame(data=in_europe, columns=["Airlines"])
-    connection.register("europe", europe)
-    connection.execute(
-        "CREATE VIEW european_airlines AS SELECT DISTINCT Airlines FROM europe"
-    )
 
-    # One call per image instead of one call per (airline, image) pair. This assumes
-    # an image shows the logo of at most one airline, which holds for the q7 gold.
-    joined: Join = Join(
-        # "none" is the default: asking which airline a logo belongs to made the model
-        # label images that are no logo at all.
-        instruction=(
-            "Most images are not logos of any listed airline. Answer a label only if "
-            "the image clearly shows that airline's name or emblem, otherwise none. "
-            "{uri:image}"
+    image_scan = TableScan(connection, table="images", columns=("uri",))
+    sem_joined = SemJoin(
+        left_node=eu_airlines_filtered,
+        right_node=image_scan,
+        condition=(
+            "You will be provided with an airline name and an image. "
+            "Determine if the image shows the logo of the airline. "
+            "Airline: {Airlines}, Image: {uri:image}"
         ),
-        classified_child=TableScan(
-            connection=connection, table="images", columns=("uri",)
-        ),
-        label_child=TableScan(
-            connection=connection,
-            table="european_airlines",
-            columns=("Airlines",),
-        ),
-        label_column="Airlines",
         client=client,
     )
-    projected: Project = Project(columns=("Airlines", "uri"), child=joined)
+    projected: Project = Project(columns=("Airlines", "uri"), child=sem_joined)
     return pd.DataFrame(data=projected, columns=["Airlines", "uri"])
 
 

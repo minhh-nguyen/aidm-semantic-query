@@ -19,7 +19,7 @@ import pandas as pd
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Join, Project, SemFilter, SemJoin, TableScan
+from aidm_semantic_query.plan.node import Project, SemJoin, TableScan
 
 DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
 AP_WARRIOR = DATA / "ap_warrior.csv"
@@ -48,20 +48,6 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
         columns=("ID", "Track"),
     )
     images_scan = TableScan(connection=connection, table="images", columns=("uri",))
-
-    # joined: Join = Join(
-    #     # "none" is the default: asking which racetrack a logo belongs to made the model
-    #     # label images that are no logo at all.
-    #     instruction=(
-    #         "Most images are not logos of any listed racetrack. Answer a label only if "
-    #         "the image clearly shows that racetrack's name or emblem, otherwise none. "
-    #         "{uri:image}"
-    #     ),
-    #     classified_child=images_scan,
-    #     label_child=track_scan,
-    #     label_column="Track",
-    #     client=client,
-    # )
 
     sem_joined: SemJoin = SemJoin(
         left_node=images_scan,
