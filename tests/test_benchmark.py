@@ -64,15 +64,16 @@ def test_run_calls_steps_in_order_and_prints_metrics(
     assert "calls=3" in output
 
 
-def test_show_time_false_prints_only_the_stats(
+def test_every_benchmark_prints_the_query_time(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """There is no switch to hide the latency: the footer always shows it."""
     benchmark: TinyBenchmark = TinyBenchmark()
-    benchmark.show_time = False
 
     benchmark.run()
 
-    assert "time=" not in capsys.readouterr().out
+    assert not hasattr(benchmark, "show_time")
+    assert "time=" in capsys.readouterr().out
 
 
 def test_relative_error_and_precision_recall() -> None:
