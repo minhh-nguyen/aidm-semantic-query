@@ -145,8 +145,8 @@ class Join:
 class SemJoin:
     """Yield {**l, **r} for every pair (l, r) that satisfies `condition`."""
 
-    left_node: Node  # bảng L (một nhánh của plan)
-    right_node: Node  # bảng R
+    left_node: Node
+    right_node: Node
     condition: str  # "Photo {uri:image} was taken at {Track}"
     client: LLMClient
     strategy: Literal["auto", "nested", "classify", "embedding"] = "auto"
