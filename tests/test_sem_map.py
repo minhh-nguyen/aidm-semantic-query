@@ -100,12 +100,13 @@ def test_limit_stops_sem_map_early() -> None:
     client: DoublingClient = DoublingClient()
     mapped: SemMap = SemMap(
         instruction=INSTRUCTION,
-        child=make_scan(),
+        child=[{"id": identifier} for identifier in range(100)],
         client=client,
         output_columns=OUTPUT_COLUMNS,
     )
     assert len(list(Limit(num_rows=2, child=mapped))) == 2
-    assert client.stats.calls == 2
+    # Parallel requests are sent ahead: the window of 20 plus one, never all 100 rows.
+    assert client.stats.calls == 21
 
 
 # --- Edge cases and features: a failing test here is work still to do ---------

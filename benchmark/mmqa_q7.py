@@ -70,7 +70,13 @@ def run_q7(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     # One call per image instead of one call per (airline, image) pair. This assumes
     # an image shows the logo of at most one airline, which holds for the q7 gold.
     joined: Join = Join(
-        instruction="Which airline does the logo in this image belong to? {uri:image}",
+        # "none" is the default: asking which airline a logo belongs to made the model
+        # label images that are no logo at all.
+        instruction=(
+            "Most images are not logos of any listed airline. Answer a label only if "
+            "the image clearly shows that airline's name or emblem, otherwise none. "
+            "{uri:image}"
+        ),
         classified_child=TableScan(
             connection=connection, table="images", columns=("uri",)
         ),
