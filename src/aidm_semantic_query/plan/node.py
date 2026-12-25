@@ -11,14 +11,15 @@ from collections import Counter, defaultdict, deque
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import duckdb
 import pandas as pd
 
 from aidm_semantic_query.llm.client import LLMClient
 from aidm_semantic_query.sem_ops.sem_classify import sem_classify
-from aidm_semantic_query.sem_ops.sem_filter import sem_filter
+from aidm_semantic_query.sem_ops.sem_filter import COLUMN_PATTERN, sem_filter
+from aidm_semantic_query.sem_ops.sem_join import JoinStrategy, sem_join
 from aidm_semantic_query.sem_ops.sem_map import sem_map
 
 Row = dict[str, Any]
@@ -139,6 +140,34 @@ class Join:
         for row in classified_df.to_dict(orient="records"):
             for label_row in rows_by_label.get(row["label"], []):
                 yield {**row, **label_row}
+
+
+@dataclass
+class SemJoin:
+    """Yield {**l, **r} for every pair (l, r) that satisfies `condition`."""
+
+    left_node: Node
+    right_node: Node
+    condition: str  # "Photo {uri:image} was taken at {Track}"
+    client: LLMClient
+    strategy: JoinStrategy = JoinStrategy.AUTO
+
+    def __iter__(self) -> Iterator[Row]:
+        # Blocking node: materialise each side once, so a sub-plan runs a single time.
+        left_rows: list[Row] = list(self.left_node)
+        right_rows: list[Row] = list(self.right_node)
+        if not left_rows or not right_rows:
+            return  # nothing can match, so spend no request
+
+        joined_df: pd.DataFrame = sem_join(
+            left_df=pd.DataFrame(left_rows),
+            right_df=pd.DataFrame(right_rows),
+            condition=self.condition,
+            client=self.client,
+            strategy=self.strategy,
+        )
+
+        yield from joined_df.to_dict(orient="records")
 
 
 @dataclass

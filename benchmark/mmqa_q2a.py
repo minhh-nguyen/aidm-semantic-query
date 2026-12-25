@@ -19,7 +19,7 @@ import pandas as pd
 from aidm_semantic_query.benchmark import QueryBenchmark, precision_recall
 from aidm_semantic_query.config import PROJECT_ROOT
 from aidm_semantic_query.llm.client import LLMClient
-from aidm_semantic_query.plan.node import Join, Project, SemFilter, TableScan
+from aidm_semantic_query.plan.node import Project, SemJoin, TableScan
 
 DATA = Path(PROJECT_ROOT / "SemBench/files/mmqa/data/sf_100")
 AP_WARRIOR = DATA / "ap_warrior.csv"
@@ -49,21 +49,22 @@ def run_q2a(data: pd.DataFrame, client: LLMClient) -> pd.DataFrame:
     )
     images_scan = TableScan(connection=connection, table="images", columns=("uri",))
 
-    joined: Join = Join(
-        # "none" is the default: asking which racetrack a logo belongs to made the model
-        # label images that are no logo at all.
-        instruction=(
-            "Most images are not logos of any listed racetrack. Answer a label only if "
-            "the image clearly shows that racetrack's name or emblem, otherwise none. "
-            "{uri:image}"
+    sem_joined: SemJoin = SemJoin(
+        left_node=images_scan,
+        right_node=track_scan,
+        # Stricter than the wording in q2a.sql: with that wording the model also
+        # accepted icons and other clubs' crests. "Hosts it" keeps the meet
+        # "Oak Tree at Santa Anita Park" matching the Santa Anita Park logo.
+        condition=(
+            "The image is a logo of the racetrack, showing in readable text the name "
+            "of the racetrack or of the venue that hosts it. A generic icon, the "
+            "emblem of another organization or a photo is not such a logo. "
+            "Racetrack: {Track}. Image: {uri:image}"
         ),
-        classified_child=images_scan,
-        label_child=track_scan,
-        label_column="Track",
         client=client,
     )
 
-    projected = Project(columns=("ID", "uri"), child=joined)
+    projected = Project(columns=("ID", "uri"), child=sem_joined)
     return pd.DataFrame(data=projected, columns=["ID", "uri"])
 
 
