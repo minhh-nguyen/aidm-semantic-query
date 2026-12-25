@@ -73,7 +73,7 @@ def encode_image(path: Path, max_side: int = IMAGE_MAX_SIDE) -> ImageContent:
 
 
 def parse_columns(instruction: str, df: pd.DataFrame) -> list[str]:
-    """Return the columns named in ``instruction``, in order, without repeats."""
+    """Return the columns in the `df` named in ``instruction``, in order, without repeats."""
     # dict.fromkeys drops repeats but keeps the first-seen order.
     columns: list[str] = list(dict.fromkeys(COLUMN_PATTERN.findall(instruction)))
     if not columns:
@@ -234,5 +234,7 @@ def complete_bool(client: LLMClient, messages: list[Message]) -> bool:
             {"role": "assistant", "content": answer},
             {"role": "user", "content": BOOL_FORMAT_REMINDER},
         ]
-    logger.warning("No usable filter answer after %d attempts; row dropped", 1 + MAX_RETRIES)
+    logger.warning(
+        "No usable filter answer after %d attempts; row dropped", 1 + MAX_RETRIES
+    )
     return False
