@@ -12,24 +12,13 @@ All 9 handout queries in `docs/SemBench Queries.pdf` now have runnable plans in
 
 ## Goal
 
-Implement SQL operators which support SQL and DuckDB engine
-
-```sql
-SELECT City AS city, StationID AS stationID
-FROM animals_dataset.image_data_mm
-WHERE AI.IF(('Does this image contain a zebra?', image))
-GROUP BY City, StationID
-ORDER BY COUNT(*) DESC
-LIMIT 1;
-```
+Implement Python API, which supports pandas and DuckDB
 
 ```python
-engine.sql("""
-    SELECT COUNT(*) AS positive_review_cnt
-    FROM movie.reviews AS r
-    WHERE r.id = 'taken_3'
-      AND AI.IF(('The movie review is clearly positive: ', r.reviewText))
-""")
+emails = pz.Dataset(source="enroll-emails", schema="Email")
+emails = emails.filter("The email is not quoting from news")
+policy = pz.MinimizeCost(min_quality=0.8)
+result = pz.Execute(emails, policy)
 ```
 
 ## Current status
